@@ -233,14 +233,20 @@ export const DIRECTIVE = [
     '- 선택지와 상태 패널은 확장이 자동으로 붙이므로 쓰지 말 것. 플레이어의 대사·행동·내면을 대신 쓰지 말 것.',
     '- 소멸·사망 판정이 있으면 그 장면을 서술하되 결과를 뒤집지 말 것.',
 ];
-/** 지침의 맨 끝에 둔다. 앞에만 적으면 다른 프롬프트에 밀려 분량이 늘고 언어가 섞이기 쉽다. short는 분량을 따로 정한 안내에 쓴다 */
-export const closing = (short = false) => [
+// 답변의 길이는 사용자의 프리셋이 정한다. 예전 GM 카드에는 문장 수가 적혀 있어 따르지 않게 한다.
+const LENGTH = '- 분량은 다른 곳에 따로 정해진 지시를 따르고, 없으면 장면에 맞게 쓴다. 성배전쟁 서술 규칙에 적힌 문장 수는 따르지 않는다.';
+/** 지침의 맨 끝에 둔다. 앞에만 적으면 다른 프롬프트에 밀려 언어가 섞이기 쉽다 */
+export const closing = () => [
     '', '[쓰기 전 확인]',
-    ...(short ? [] : ['- 지문과 대사를 모두 합쳐 6~12문장으로 쓴다. 다른 곳에 더 긴 분량이 적혀 있어도 이 분량을 따른다.']),
+    LENGTH,
     '- 글의 언어는 따로 정해진 출력 언어를 따르고, 없으면 플레이어가 쓰는 언어로 쓴다. 플레이어가 번호만 골랐으면 앞선 답변의 언어를 잇는다. 지문과 대사에 두 언어를 섞지 않는다. 이 지침과 로스터가 한국어인 것은 글의 언어와 상관없다.',
     '- 인물의 이름은 앞선 답변에 쓴 표기를 그대로 쓴다.',
     '- 이야기만 쓴다. 판정, 확장, 갱신을 알리는 문장이나 대괄호로 묶은 안내문을 붙이지 않는다.',
 ];
+/** v0.20.0까지 저장된 지침에는 분량 규칙이 들어 있다. 답변을 다시 받을 때 쓰이므로 지금 규칙으로 바꾼다 */
+export const freeLength = prompt => prompt
+    ?.replace('- 지문과 대사를 모두 합쳐 6~12문장으로 쓴다. 다른 곳에 더 긴 분량이 적혀 있어도 이 분량을 따른다.', LENGTH)
+    .replace('하루의 끝을 2~3문장으로 맺고', '하루의 끝을 맺고').replace(' 이 문장도 전체 분량에 넣는다.', '').replace(' 후일담은 짧게.', '');
 const NOTE_RE = /^[ \t]*[*_]*[\[【][^\[\]【】\n]*(?:확장|판정|GM 지침|하루 마감|입력 안내|입력 오류|자유 입력|전쟁 개막|쓰기 전 확인|拡張|判定|GM指針|扩展|擴展|\bextension\b)[^\[\]【】\n]*[\]】][*_]*[ \t]*$/gmi;
 /** AI가 이야기에 옮겨 적은 진행용 안내문을 지운다. 한 줄 전체가 대괄호로 묶인 것만 지우고, 이야기가 남지 않으면 그대로 둔다 */
 export function stripNotes(text) {
@@ -287,7 +293,7 @@ export function buildResultPrompt(st, res, byNo, when) {
     if (!st.war.ended) lines.push(...sceneLines(st, byNo));
     if (res?.advance?.dayEnded) {
         const f = st.summaries[st.summaries.length - 1];
-        lines.push(`[하루 마감 — ${f.day}일차] 생존 ${f.alive}/${f.size ?? st.war.size}, 오늘의 탈락 ${f.fallen.length ? f.fallen.map(id => label(st, byNo, id)).join(', ') : '없음'}, 은닉 위반 ${f.violation}. ` + (st.war.ended ? '' : `하루의 끝을 2~3문장으로 맺고, 날이 밝은 ${st.war.day}일차 아침에서 장면을 멈춘다. 이 문장도 전체 분량에 넣는다.`));
+        lines.push(`[하루 마감 — ${f.day}일차] 생존 ${f.alive}/${f.size ?? st.war.size}, 오늘의 탈락 ${f.fallen.length ? f.fallen.map(id => label(st, byNo, id)).join(', ') : '없음'}, 은닉 위반 ${f.violation}. ` + (st.war.ended ? '' : `하루의 끝을 맺고, 날이 밝은 ${st.war.day}일차 아침에서 장면을 멈춘다.`));
     }
     if (st.war.ended) lines.push(...endingLines(st, byNo));
     lines.push(...closing());
@@ -295,7 +301,7 @@ export function buildResultPrompt(st, res, byNo, when) {
 }
 
 /** 엔딩을 서술한 뒤의 대화에 쓴다. 종료 판정을 다시 넣으면 AI가 엔딩을 되풀이한다 */
-export const epiloguePrompt = st => `[후일담] 전쟁은 끝났고 엔딩도 이미 서술했다. 결말: ${st.war.ended.note ?? ''} 종료를 다시 알리거나 엔딩을 되풀이하지 않는다. 확정된 결과와 생사를 바꾸지 않고, 플레이어의 말에 짧은 후일담으로 답한다. 새 판정이나 선택지, 상태 패널은 쓰지 않는다. 플레이어의 대사와 행동을 대신 쓰지 않는다.` + closing(true).join('\n');
+export const epiloguePrompt = st => `[후일담] 전쟁은 끝났고 엔딩도 이미 서술했다. 결말: ${st.war.ended.note ?? ''} 종료를 다시 알리거나 엔딩을 되풀이하지 않는다. 확정된 결과와 생사를 바꾸지 않고, 플레이어의 말에 후일담으로 답한다. 새 판정이나 선택지, 상태 패널은 쓰지 않는다. 플레이어의 대사와 행동을 대신 쓰지 않는다.` + closing().join('\n');
 
 export function endingLines(st, byNo) {
     const e = st.war.ended;
@@ -306,7 +312,7 @@ export function endingLines(st, byNo) {
     else if (e.type === 'black_flood') lines.push('오염이 끝까지 차올랐다. 검은 진흙이 도시를 덮고 살아남은 진영도 모두 패배한다. 범람의 순간과 남은 이들의 마지막을 서술한다.');
     else if (e.type === 'unrecognized') lines.push(`생존: ${clsOf(campById(st, e.survivor))} 진영${e.survivor === st.player.campId ? ' (플레이어)' : ''}. 성배는 명부에 없는 계약의 소원에 답하지 않는다. 텅 빈 의식의 끝과 살아남은 이의 다음 걸음으로 맺는다.`);
     else if (e.type === 'annihilation') lines.push('모든 진영이 소멸했다. 성배는 주인을 얻지 못한 채 가라앉는다. 감독관의 시점 또는 도시의 새벽으로 담담히 맺는다.');
-    else lines.push('플레이어의 전쟁은 여기서 끝났다. 감독관·교회의 처우 또는 마지막 순간을 서술한다. 후일담은 짧게.');
+    else lines.push('플레이어의 전쟁은 여기서 끝났다. 감독관·교회의 처우 또는 마지막 순간을 서술한다.');
     lines.push('엔딩 서술 후에는 더 이상 선택지를 제시하지 않는다.');
     return lines;
 }

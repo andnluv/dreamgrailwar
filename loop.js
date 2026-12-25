@@ -6,7 +6,7 @@ import { initSpecial } from './special.js';
 import { initBlack } from './black.js';
 import { renameWeakness, weaknessFor } from './weakness.js';
 import { recordTurn } from './recap.js';
-import { buildPanel, buildOpeningPrompt, buildResultPrompt, sceneLines, closing, DIRECTIVE, SCENES_RE } from './panel.js';
+import { buildPanel, buildOpeningPrompt, buildResultPrompt, sceneLines, closing, freeLength, DIRECTIVE, SCENES_RE } from './panel.js';
 
 // 전각 숫자와 문장 부호를 반각으로 읽는다. 글자 수는 바뀌지 않는다.
 const halfWidth = s => s.replace(/[！-～]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)).replaceAll('、', ',').replaceAll('。', '.');
@@ -98,7 +98,7 @@ export function initWar({ camps, player, byNo, persona = null, rng = Math.random
     return st;
 }
 
-const note = (t, short = false) => [...DIRECTIVE, '', t, ...closing(short)].join('\n');
+const note = t => [...DIRECTIVE, '', t, ...closing()].join('\n');
 
 /**
  * 사용자 입력 처리. handled=false면 확장은 개입하지 않는다(전쟁 미진행/종료 상태 포함).
@@ -143,7 +143,7 @@ export function undoTurn(st, byNo) {
         if (!prev.war || !prev.camps.length || !prev.pending.menu) return null;
         upgrade(prev, byNo);
         if (!prev.entries && st.entries) prev.entries = st.entries;
-        prev.resultPrompt = note('[되돌림] 직전 구간이 취소되었다. 같은 시점에서 선택을 다시 기다린다. 한두 문장으로 장면만 유지한다.', true);
+        prev.resultPrompt = note('[되돌림] 직전 구간이 취소되었다. 같은 시점에서 선택을 다시 기다린다. 장면만 유지한다.');
         prev.lastPanel = buildPanel(prev, byNo, null);
         return prev;
     } catch { return null; }
@@ -152,6 +152,7 @@ export function undoTurn(st, byNo) {
 // 저장된 행동 번호와 판정을 유지하고 누락된 마지막 선택지만 덧붙인다.
 export function upgrade(st, byNo) {
     if (!st?.war) return st;
+    st.resultPrompt = freeLength(st.resultPrompt);
     E.markClasses(st);
     [...(st.camps ?? []), st.ruler].forEach(renameWeakness);
     if (st.v >= 4) return st;
@@ -198,7 +199,7 @@ export async function processInput(st, text, byNo, generate, rng = Math.random) 
         const talk = !decision.ask && decision.source !== 'stopped';
         st.lastPanel = st.lastPanel?.replace(SCENES_RE, '');
         st.resultPrompt = talk ? note(['[자유 입력] 플레이어가 적은 행동에 맞는 판정이 없다. 시간은 흐르지 않았다. 말과 가벼운 행동에는 장면 안에서 답하고, 정보 공개나 휴전 같은 새 결과는 만들지 않는다.', ...sceneLines(st, byNo)].join('\n')) :
-            note('[입력 안내] ' + error + ' 이 안내는 확장이 이미 알렸으므로 옮겨 쓰지 않는다. 시간은 흐르지 않았다. 같은 장면에서 플레이어의 선택을 다시 기다리는 모습만 한두 문장으로 쓴다.', true);
+            note('[입력 안내] ' + error + ' 이 안내는 확장이 이미 알렸으므로 옮겨 쓰지 않는다. 시간은 흐르지 않았다. 같은 장면에서 플레이어의 선택을 다시 기다리는 모습만 쓴다.');
         return { handled:true, error, stopped: decision.source === 'stopped' };
     }
     const action = others.find(m => m.id === decision.id);
