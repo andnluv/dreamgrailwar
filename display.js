@@ -54,6 +54,19 @@ const faces = {
     line: ['BookkMyungjo',400,'https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2302@1.0/BookkMyungjo-Lt.woff2'],
 };
 
+const WINDOW_FONT = 'https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap';
+const WINDOW_FONT_COPY = ['gowun-batang@5/700', ...[400, 500, 600, 700].map(w => 'ibm-plex-sans-kr@5/' + w)].map(x => `https://cdn.jsdelivr.net/npm/@fontsource/${x}.css`);
+/** 설정 창의 글꼴. 창을 처음 열 때 받고, Google Fonts가 막히면 jsDelivr의 같은 글꼴을 받는다 */
+export function loadWindowFonts() {
+    if (!globalThis.document?.head || document.getElementById('gw-font-window')) return;
+    const add = (href, id = '') => {
+        const link = Object.assign(document.createElement('link'), { id, rel: 'stylesheet', href, crossOrigin: 'anonymous' });
+        document.head.append(link);
+        return link;
+    };
+    add(WINDOW_FONT, 'gw-font-window').onerror = () => WINDOW_FONT_COPY.forEach(x => add(x));
+}
+
 export function loadPanelStyle(theme) {
     if (!globalThis.document?.head) return;
     for (const key of ['pre', theme, ...(theme === 'line' ? ['book'] : [])]) {

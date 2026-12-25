@@ -3,18 +3,35 @@
 const WIN = 'gw_window';
 const MENU = 'gw_wand_item';
 
-/** tabs: [{ id, label, body, foot? }]. foot은 스크롤과 관계없이 창 아래에 남는다. top은 모든 탭 위에 보인다 */
+/**
+ * tabs: [{ id, label, icon, hint, body, foot? }]. foot은 스크롤과 관계없이 창 아래에 남는다. top은 탭 목록 아래에 늘 보인다.
+ * PC에서는 탭이 왼쪽 목록이 되고, 휴대폰에서는 위쪽 탭이 된다.
+ */
 export function windowHtml(tabs, top = '') {
     return `
 <div id="${WIN}" class="gw-win" hidden>
   <div class="gw-win-card" role="dialog" aria-modal="true" aria-labelledby="gw_win_title" tabindex="-1">
-    <div class="gw-win-head"><b id="gw_win_title">꿈의 성배전쟁</b><button id="gw_win_close" type="button" aria-label="닫기"><i class="fa-solid fa-xmark"></i></button></div>
-    <div class="gw-win-tabs" role="tablist">${tabs.map(t => `<button id="gw_tab_${t.id}" type="button" role="tab" data-tab="${t.id}" aria-controls="gw_pane_${t.id}">${t.label}</button>`).join('')}</div>${top}
-    <div class="gw-win-body">${tabs.map(t => `<div id="gw_pane_${t.id}" class="gw-box gw-win-pane" role="tabpanel" aria-labelledby="gw_tab_${t.id}" data-pane="${t.id}">${t.body}</div>`).join('')}</div>
-    ${tabs.filter(t => t.foot).map(t => `<div class="gw-win-foot" data-pane="${t.id}">${t.foot}</div>`).join('')}
+    <div class="gw-win-rail">
+      <div class="gw-win-head"><i class="fa-solid fa-trophy" aria-hidden="true"></i><div><b id="gw_win_title">꿈의 성배전쟁</b><small>DREAM GRAIL WAR <span class="gw-version"></span></small></div></div>
+      <div class="gw-win-tabs" role="tablist">${tabs.map(t => `<button id="gw_tab_${t.id}" type="button" role="tab" data-tab="${t.id}" aria-controls="gw_pane_${t.id}"><i class="fa-solid ${t.icon}" aria-hidden="true"></i>${t.label}</button>`).join('')}</div>${top}
+    </div>
+    <div class="gw-win-main">
+      ${tabs.map(t => `<div class="gw-win-top" data-pane="${t.id}"><b>${t.label}</b><small>${t.hint}</small></div>`).join('')}
+      <div class="gw-win-body">${tabs.map(t => `<div id="gw_pane_${t.id}" class="gw-box gw-win-pane" role="tabpanel" aria-labelledby="gw_tab_${t.id}" data-pane="${t.id}">${t.body}</div>`).join('')}</div>
+      ${tabs.filter(t => t.foot).map(t => `<div class="gw-win-foot" data-pane="${t.id}">${t.foot}</div>`).join('')}
+    </div>
+    <button id="gw_win_close" type="button" aria-label="닫기"><i class="fa-solid fa-xmark"></i></button>
   </div>
 </div>`;
 }
+
+// ---------- 창 안의 칸 ----------
+/** 제목 있는 묶음. 관련 있는 줄을 카드 하나에 모은다 */
+export const group = (title, hint, body, attr = '') => `<section class="gw-sec"${attr}><div class="gw-sec-head"><h3>${title}</h3>${hint ? `<small>${hint}</small>` : ''}</div><div class="gw-sec-card">${body}</div></section>`;
+/** 카드 안의 한 줄. 왼쪽에 이름과 설명, 오른쪽에 칸을 둔다. wide면 칸이 다음 줄에서 폭을 모두 쓴다 */
+export const row = ({ id = '', label, note = '', noteId = '', body, attr = '', wide = false }) => `<div class="gw-opt${wide ? ' gw-opt-wide' : ''}"${attr}><div class="gw-opt-name">${id ? `<label for="${id}">${label}</label>` : `<b>${label}</b>`}${note || noteId ? `<small${noteId ? ` id="${noteId}"` : ''}>${note}</small>` : ''}</div><div class="gw-opt-body">${body}</div></div>`;
+/** 켜고 끄는 줄. 줄 전체를 눌러도 바뀐다 */
+export const toggle = (id, label, note, attr = '') => `<label class="gw-opt gw-opt-switch"${attr}><span class="gw-opt-name"><b>${label}</b><small>${note}</small></span><input id="${id}" type="checkbox" role="switch"></label>`;
 
 /** 창을 여닫는 동작을 붙인다. onOpen은 보이기 직전에 부르며, 탭 이름을 돌려주면 그 탭으로 연다 */
 export function bindWindow({ onOpen } = {}) {
@@ -69,7 +86,7 @@ export function bindWindow({ onOpen } = {}) {
     tabs.forEach((b, i) => {
         b.addEventListener('click', () => show(b.dataset.tab));
         b.addEventListener('keydown', e => {
-            const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+            const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
             if (!step) return;
             e.preventDefault();
             const to = tabs[(i + step + tabs.length) % tabs.length];

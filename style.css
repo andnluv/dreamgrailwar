@@ -21,44 +21,30 @@
 .gw-launch > .menu_button {width:auto; margin:0 0 0 auto; padding:4px 8px; white-space:nowrap; font-size:.8em}
 
 /* 페르소나 도우미. 설정 창에만 나오므로 custom- 접두사가 필요 없다. */
-.gw-persona, #gw_p_servant, #gw_p_master {display:flex; flex-direction:column; gap:14px}
-.gw-persona small {display:block; opacity:.75; line-height:1.45; font-size:.9em}
-.gw-persona .text_pole {margin:0; width:100%}
-.gw-persona :is(input,select).text_pole {min-height:36px}
-.gw-persona .gw-p-title small {display:inline}
-.gw-persona .menu_button {margin:0; min-height:36px; padding:4px 12px}
-.gw-p-sec {display:flex; flex-direction:column; gap:5px}
-.gw-p-sec > small:empty {display:none}
-.gw-persona .gw-p-now {opacity:1}
-.gw-p-sec > .menu_button {align-self:flex-start}
-.gw-p-terms {border:1px solid var(--SmartThemeBorderColor,#444); border-radius:8px; padding:0 10px}
-.gw-p-terms summary {cursor:pointer; padding:9px 0}
-#gw_p_story .gw-p-sec {margin:12px 0}
-#gw_p_story textarea {field-sizing:content; max-height:30vh; resize:vertical}
-.gw-p-terms dl {margin:0 0 10px; line-height:1.45}
-.gw-p-terms dt {font-weight:700; margin-top:6px}
-.gw-p-terms dd {margin:0; opacity:.85}
-.gw-p-ai {display:flex; flex-direction:column; gap:7px; padding:11px; border:1px solid var(--SmartThemeQuoteColor,#e0a040); border-radius:8px; background:var(--black30a,rgba(0,0,0,.2))}
-.gw-p-ai > .menu_button {align-self:flex-start}
-.gw-p-ai .gw-warn {opacity:1; color:inherit; font-weight:700}
-.gw-p-ai textarea {field-sizing:content; min-height:4.8em; max-height:30vh; resize:vertical}
-.gw-p-line {display:flex; gap:10px; align-items:center}
+.gw-persona, #gw_p_servant, #gw_p_master {display:flex; flex-direction:column; gap:24px}
+.gw-persona .text_pole {width:100%}
+.gw-persona textarea {field-sizing:content; max-height:30vh; resize:vertical}
+.gw-persona .menu_button:disabled {cursor:progress}
+.gw-p-line {display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+.gw-persona .gw-p-line .menu_button {display:flex; align-items:center; gap:6px; white-space:nowrap}
+#gw_p_concept {min-height:4.8em}
 .gw-p-people {display:flex; flex-wrap:wrap; gap:6px}
 .gw-p-people:empty {display:none}
 .gw-p-people small {width:100%}
-.gw-persona .gw-p-line .menu_button {flex:none; display:flex; align-items:center; gap:6px; white-space:nowrap}
-.gw-persona .menu_button:disabled {opacity:.55; cursor:progress}
-.gw-p-two {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px}
-.gw-p-keys {display:grid; grid-template-columns:repeat(auto-fill,minmax(76px,1fr)); gap:6px}
-.gw-p-keys label {min-height:30px; margin:0; cursor:pointer}
-.gw-p-keys input {margin:0}
-.gw-p-stats {display:grid; grid-template-columns:minmax(0,1fr) 72px; gap:6px 10px; align-items:center}
-.gw-p-stats label {display:flex; flex-wrap:wrap; align-items:baseline; gap:0 8px; margin:0}
-.gw-p-skill {display:grid; grid-template-columns:minmax(0,1fr) 64px; gap:4px 6px}
-.gw-p-skill + .gw-p-skill {margin-top:5px}
-.gw-p-skill input:last-child {grid-column:1 / -1}
-.gw-p-budget {padding:8px 11px; border-left:3px solid var(--SmartThemeQuoteColor,#7ab87a); background:var(--black30a,rgba(0,0,0,.2)); line-height:1.5}
-.gw-p-budget.gw-p-bad {border-color:#e0a040; font-weight:700}
+.gw-p-two {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+.gw-p-keys {display:flex; flex-wrap:wrap; gap:6px}
+#gw_window .gw-p-keys label {position:relative; display:flex; align-items:center; min-height:34px; margin:0; padding:0 13px; border:1px solid var(--w-edge); border-radius:17px; background:var(--w-paper); font-size:14px; cursor:pointer}
+#gw_window .gw-p-keys label:has(input:checked) {border-color:var(--w-key); background:var(--w-key); color:var(--w-paper); font-weight:600}
+#gw_window .gw-p-keys label:has(input:focus-visible) {outline:2px solid var(--w-key); outline-offset:2px}
+#gw_window .gw-p-keys input {position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer}
+#gw_window .gw-p-keys input::before {content:none}
+.gw-p-stats {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 24px}
+.gw-p-stats > div {display:grid; grid-template-columns:minmax(0,1fr) 72px; gap:10px; align-items:center}
+#gw_window .gw-p-stats label {display:block; margin:0}
+.gw-p-stats small {display:block}
+.gw-p-skill {display:grid; grid-template-columns:minmax(0,1fr) 72px minmax(0,1.6fr); gap:6px}
+#gw_window .gw-p-budget {display:block; border-left:3px solid var(--w-key); line-height:1.5}
+#gw_window .gw-p-budget.gw-p-bad {border-left-color:var(--w-red); font-weight:600}
 
 /* 설정 창과 결산 창. 색은 상태창 테마 세 가지와 같고, 실리태번 테마의 색이 섞이지 않게 창 안에서 다시 정한다. */
 :is(.gw-win,.gw-recap) {
@@ -78,86 +64,150 @@
     --w-paper:#f8fcff; --w-ink:#112f51; --w-dim:#3a607a; --w-key:#005f9c; --w-tile:#e8f4fc; --w-field:#fff;
     --w-edge:#b1d1e6; --w-line:#6f9bb8; --w-red:#b31435; --w-title:var(--w-sans);
 }
+/* 창의 글꼴은 테마와 상관없이 같다. 다른 확장의 전체 글꼴 설정이 섞이지 않게 고정하고, 아이콘 글꼴은 건드리지 않는다. */
+#gw_window {--w-title:'Gowun Batang','Nanum Myeongjo','AppleMyungjo',serif; --w-sans:'IBM Plex Sans KR','Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif}
+#gw_window :not([class*=fa-]) {font-family:var(--w-sans) !important}
+#gw_window :is(h3,.gw-win-head b,.gw-win-top b) {font-family:var(--w-title) !important}
 #gw_window[hidden], #gw_window [hidden] {display:none}
 #gw_window * {text-shadow:none}
 .gw-win-card {
     --SmartThemeBodyColor:var(--w-ink); --SmartThemeEmColor:var(--w-dim); --SmartThemeQuoteColor:var(--w-key); --SmartThemeBorderColor:var(--w-edge); --black30a:var(--w-tile);
-    display:flex; flex-direction:column; width:min(680px,100%); height:min(820px,100%); box-sizing:border-box; overflow:hidden; outline:0;
-    border:1px solid var(--w-edge); background:var(--w-paper); color:var(--w-ink); box-shadow:0 18px 50px rgba(0,0,0,.45);
-    font:400 15px/1.5 var(--w-sans); text-align:left; word-break:keep-all;
+    position:relative; display:grid; grid-template-columns:216px minmax(0,1fr); width:min(960px,100%); height:min(720px,100%); box-sizing:border-box; overflow:hidden; outline:0;
+    border:1px solid var(--w-edge); border-radius:6px; background:var(--w-paper); color:var(--w-ink); box-shadow:0 30px 80px rgba(0,0,0,.5);
+    font:400 14px/1.5 var(--w-sans); text-align:left; word-break:keep-all;
 }
-[data-gw-theme=line] .gw-win-card {border-width:3px 0; border-color:var(--w-ink)}
+[data-gw-theme=line] .gw-win-card {border-width:3px 0; border-color:var(--w-ink); border-radius:0}
 [data-gw-theme=dark] .gw-win-card {border-color:#bfa36c}
 [data-gw-theme=light] .gw-win-card {border-color:#5d9dc5}
-.gw-win-head {display:flex; align-items:center; justify-content:space-between; padding:8px 8px 4px 20px}
-.gw-win-head b {font:700 20px/1.3 var(--w-title); color:var(--w-ink)}
-[data-gw-theme=dark] .gw-win-head b {color:var(--w-key)}
 .gw-win-card button:not(.menu_button) {border:0; background:none; cursor:pointer; font:inherit; color:var(--w-dim)}
-.gw-win-card .gw-win-head button {width:44px; height:44px; font-size:20px; color:var(--w-ink)}
-.gw-win-tabs {display:flex; padding:0 12px; border-bottom:1px solid var(--w-edge)}
-.gw-win-card .gw-win-tabs button {flex:1; min-height:44px; padding:0 4px; margin-bottom:-1px; border-bottom:3px solid transparent; white-space:nowrap}
-.gw-win-card .gw-win-tabs button[aria-selected=true] {border-color:var(--w-key); color:var(--w-ink); font-weight:700}
 .gw-win-card :focus-visible {outline:2px solid var(--w-key); outline-offset:-2px}
-.gw-win-body {flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; padding:18px 20px 24px; scrollbar-color:var(--w-line) transparent}
-.gw-win-foot {padding:10px 20px calc(10px + env(safe-area-inset-bottom)); border-top:1px solid var(--w-edge)}
-#gw_window .gw-win-pane {font-size:15px; gap:28px}
-#gw_window .gw-win-pane > hr {display:none}
-.gw-win-sec, .gw-stack, #gw_picks {display:flex; flex-direction:column; gap:10px}
-.gw-stack {gap:6px}
-#gw_window h3 {margin:0; font:700 17px/1.4 var(--w-title); color:var(--w-key)}
-#gw_window small {color:var(--w-dim); opacity:1; font-size:13px; line-height:1.5}
-.gw-field {display:grid; grid-template-columns:96px minmax(0,1fr); gap:4px 12px; align-items:center}
-.gw-field > label {margin:0}
-.gw-field:has(.gw-stack) {align-items:start}
-.gw-field:has(.gw-stack) > label {line-height:40px}
-.gw-win-sec > small:empty {display:none}
-.gw-field + small {margin:-4px 0 0 108px}
+.gw-win-rail {display:flex; flex-direction:column; min-height:0; overflow-y:auto; border-right:1px solid var(--w-edge); background:var(--w-tile)}
+[data-gw-theme=dark] .gw-win-rail {background:#080b1d}
+.gw-win-main {display:flex; flex-direction:column; min-width:0; min-height:0}
+.gw-win-head {padding:22px 20px 18px; border-bottom:1px solid var(--w-edge)}
+.gw-win-head > i {margin-bottom:8px; font-size:20px; color:var(--w-key)}
+.gw-win-head b {display:block; font:700 21px/1.3 var(--w-title); color:var(--w-ink)}
+#gw_window .gw-win-head small {display:block; margin-top:3px; font-size:10.5px; font-weight:600; letter-spacing:.8px; color:var(--w-key)}
+.gw-win-tabs {display:flex; flex-direction:column; gap:2px; padding:12px}
+.gw-win-card .gw-win-tabs button {display:flex; align-items:center; gap:11px; min-height:40px; padding:0 10px; border-radius:4px; color:var(--w-ink); text-align:left; white-space:nowrap}
+.gw-win-tabs i {width:16px; text-align:center; font-size:14px; color:var(--w-dim)}
+.gw-win-card .gw-win-tabs button:hover {background:var(--w-field)}
+.gw-win-card .gw-win-tabs button[aria-selected=true] {background:var(--w-field); font-weight:700; box-shadow:inset 0 0 0 1px var(--w-edge)}
+.gw-win-tabs button[aria-selected=true] i {color:var(--w-key)}
+.gw-win-top {display:flex; align-items:baseline; gap:10px; padding:20px 64px 14px 24px; border-bottom:1px solid var(--w-edge)}
+.gw-win-top b {font:700 20px/1.3 var(--w-title)}
+.gw-win-card #gw_win_close {position:absolute; right:14px; top:14px; width:40px; height:40px; border:1px solid var(--w-edge); border-radius:4px; font-size:17px}
+.gw-win-card #gw_win_close:hover {background:var(--w-tile)}
+.gw-win-body {flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; padding:20px 24px 28px; scrollbar-color:var(--w-line) transparent}
+.gw-win-foot {display:flex; align-items:center; gap:10px; padding:12px 24px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--w-edge)}
+.gw-foot-note {flex:1; min-width:0; color:var(--w-dim); font-size:13px}
+#gw_window .gw-win-foot .menu_button {flex:none; white-space:nowrap}
+.gw-win-card #gw_p_unclear {padding:6px; color:var(--w-key); font-weight:700; text-decoration:underline; text-underline-offset:3px}
+#gw_window .gw-win-pane {font-size:14px; gap:24px}
+#gw_window small {color:var(--w-dim); opacity:1; font-size:12.5px; line-height:1.5}
+#gw_window small:empty {display:none}
+/* 제목 있는 묶음과 카드. 카드 안의 줄은 가는 선으로 나눈다 */
+.gw-sec {display:flex; flex-direction:column; gap:10px}
+.gw-sec-head {display:flex; flex-wrap:wrap; align-items:baseline; gap:0 9px}
+#gw_window h3 {margin:0; font:700 18px/1.4 var(--w-title); color:var(--w-ink)}
+.gw-sec-card, .gw-fold {border:1px solid var(--w-edge); border-radius:4px; background:var(--w-field)}
+[data-gw-theme=dark] :is(.gw-sec-card,.gw-fold) {background:#141a36}
+.gw-opt {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,280px); gap:8px 20px; align-items:center; padding:12px 16px}
+.gw-opt ~ .gw-opt {border-top:1px solid var(--w-edge)}
+.gw-opt-wide {grid-template-columns:minmax(0,1fr)}
+.gw-opt-name {display:flex; flex-direction:column; gap:1px; min-width:0}
+#gw_window .gw-opt-name > :is(label,b) {margin:0; font-size:14.5px; font-weight:600}
+.gw-opt-body {display:flex; flex-direction:column; gap:8px; min-width:0}
+.gw-opt-body > .menu_button {align-self:flex-end}
+.gw-opt-wide > .gw-opt-body > .menu_button {align-self:flex-start}
+#gw_window .gw-opt-switch {display:grid; grid-template-columns:minmax(0,1fr) auto; margin:0; cursor:pointer}
+#gw_window #gw_picks {grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px 16px; background:var(--w-paper)}
+#gw_picks > div {min-width:0}
+#gw_window #gw_picks label {margin:0 0 3px; font-size:13px; color:var(--w-dim)}
+#gw_picks select {width:100%}
+.gw-fold {padding:0 16px}
+.gw-fold summary {padding:12px 0; font-weight:600; cursor:pointer}
+.gw-fold > small {display:block; padding-bottom:4px}
+.gw-fold dl {margin:0 0 14px}
+.gw-fold dt {margin-top:8px; font-weight:700}
+.gw-fold dd {margin:0; color:var(--w-dim)}
+.gw-p-story {display:flex; flex-direction:column; gap:5px; margin:12px 0 16px}
 #gw_window .text_pole {
-    min-height:40px; margin:0; padding:6px 10px; border:1px solid var(--w-line); border-radius:3px;
-    background-color:var(--w-field) !important; color:var(--w-ink) !important; font:400 15px/1.4 var(--w-sans);
+    width:100%; min-height:38px; margin:0; padding:6px 10px; border:1px solid var(--w-edge); border-radius:4px;
+    background-color:var(--w-paper) !important; color:var(--w-ink) !important; font:400 14px/1.4 var(--w-sans);
 }
+#gw_window .text_pole:hover {border-color:var(--w-line)}
 #gw_window select.text_pole {padding-right:28px}
 #gw_window :is(option,optgroup) {background:var(--w-field); color:var(--w-ink)}
 #gw_window .menu_button {
-    min-height:40px; margin:0; padding:6px 14px; border:1px solid var(--w-key); border-radius:3px; filter:none; opacity:1;
-    background:transparent !important; color:var(--w-key) !important; font:600 15px/1.4 var(--w-sans);
+    width:auto; min-height:38px; margin:0; padding:6px 14px; border:1px solid var(--w-edge); border-radius:4px; filter:none; opacity:1;
+    background:transparent !important; color:var(--w-ink) !important; font:500 14px/1.4 var(--w-sans);
 }
-#gw_window .menu_button:hover {background:var(--w-tile) !important}
+#gw_window .menu_button:hover {border-color:var(--w-line); background:var(--w-tile) !important}
 #gw_window .menu_button:disabled {opacity:.55}
-#gw_window :is(#gw_btn_gen,#gw_p_save) {background:var(--w-key) !important; color:var(--w-paper) !important}
-#gw_window #gw_btn_gen {width:100%; min-height:44px}
-#gw_window .gw-win-foot small {display:block; margin-top:6px; text-align:center}
-.gw-pool-fail {display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:10px 12px; border:1px solid var(--w-red); background:var(--w-tile)}
+#gw_window :is(#gw_btn_gen,#gw_p_save) {border-color:var(--w-key); background:var(--w-key) !important; color:var(--w-paper) !important; font-weight:600}
+#gw_window :is(#gw_btn_reset,#gw_p_clear) {color:var(--w-red) !important}
+.gw-pool-fail {display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:12px 16px; border-bottom:1px solid var(--w-red); background:var(--w-tile)}
 .gw-pool-fail b {color:var(--w-red)}
 .gw-pool-fail .menu_button {margin-top:6px !important}
-/* 시작 순서 */
-.gw-steps-bar {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); background:var(--w-tile); border-bottom:1px solid var(--w-edge)}
-.gw-win-card .gw-steps-bar button {display:grid; grid-template-columns:auto minmax(0,1fr); align-content:start; align-items:center; gap:2px 7px; min-height:56px; padding:8px 8px 8px 10px; text-align:left; line-height:1.3; font-size:14px}
-.gw-steps-bar button + button {border-left:1px solid var(--w-edge) !important}
-.gw-steps-bar i {display:grid; place-items:center; width:22px; height:22px; box-sizing:border-box; border:1px solid var(--w-line); border-radius:50%; font:700 13px/1 var(--w-sans)}
-.gw-steps-bar span {font-weight:700}
-#gw_window .gw-steps-bar small {grid-column:1 / -1; font-size:12px; line-height:1.35; overflow-wrap:anywhere}
-.gw-win-card .gw-steps-bar .gw-step-now {color:var(--w-ink); box-shadow:inset 0 -3px var(--w-key)}
+/* 시작 순서. PC에서는 왼쪽 목록 아래, 휴대폰에서는 탭 아래에 놓인다 */
+.gw-steps-bar {display:grid; gap:2px; margin-top:auto; padding:12px; border-top:1px solid var(--w-edge)}
+.gw-win-card .gw-steps-bar button {display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:0 10px; padding:6px 10px; border-radius:4px; text-align:left; line-height:1.35; font-size:13px}
+.gw-win-card .gw-steps-bar button:hover {background:var(--w-field)}
+.gw-steps-bar i {grid-row:span 2; display:grid; place-items:center; width:22px; height:22px; box-sizing:border-box; border:1px solid var(--w-line); border-radius:50%; font:700 12px/1 var(--w-sans)}
+.gw-steps-bar span {font-weight:600}
+#gw_window .gw-steps-bar small {font-size:11.5px; line-height:1.35; overflow-wrap:anywhere}
+.gw-win-card .gw-steps-bar .gw-step-now {color:var(--w-ink)}
 .gw-step-now i {border-color:var(--w-key); color:var(--w-key)}
 .gw-step-ok i {border-color:var(--w-key); background:var(--w-key); color:transparent; position:relative}
 .gw-step-ok i::after {content:"✓"; position:absolute; inset:0; display:grid; place-items:center; color:var(--w-paper)}
-#gw_window #gw_btn_reset {border-color:var(--w-red); color:var(--w-red) !important}
 #gw_window label {opacity:1; color:inherit}
-#gw_window label:has(> input[type=checkbox]) {min-height:32px; margin:0; cursor:pointer}
-#gw_window input[type=checkbox] {appearance:auto; flex:none; width:18px; height:18px; margin:0; accent-color:var(--w-key); filter:none; box-shadow:none}
-#gw_window input[type=checkbox]::before {content:none}
+/* 켜고 끄는 칸은 스위치로 그린다 */
+#gw_window [role=switch] {appearance:none; position:relative; flex:none; width:38px; height:22px; margin:0; border:0; border-radius:11px; background:color-mix(in srgb,var(--w-line) 55%,var(--w-paper)); filter:none; box-shadow:none; cursor:pointer; transition:background .15s}
+#gw_window [role=switch]::before {content:""; position:absolute; left:3px; top:3px; width:16px; height:16px; margin:0; border-radius:50%; background:var(--w-paper); clip-path:none; transform:none; box-shadow:none; transition:left .15s}
+#gw_window [role=switch]:checked {background:var(--w-key)}
+#gw_window [role=switch]:checked::before {left:19px}
+#gw_window [role=switch]:focus-visible {outline-offset:2px}
+#gw_window #gw_p_srcrow {align-items:center; gap:8px; margin:0; font-size:13px; cursor:pointer}
+#gw_window #gw_p_src {appearance:auto; flex:none; width:18px; height:18px; margin:0; accent-color:var(--w-key); filter:none; box-shadow:none}
+#gw_window #gw_p_src::before {content:none}
+@media (prefers-reduced-motion:reduce) {#gw_window [role=switch], #gw_window [role=switch]::before {transition:none}}
 #gw_window .gw-warn {color:var(--w-red); font-weight:700}
-#gw_window .gw-status {opacity:1}
+#gw_window .gw-status {display:block; opacity:1; font-size:13px; color:var(--w-dim)}
 #gw_window .gw-roster :is(td,th) {padding:6px 6px 6px 0; border-bottom:1px solid var(--w-edge); font-size:14px}
-@media (max-width:640px) {
+@media (max-width:760px) {
     .gw-win {padding:0}
-    .gw-win-card {width:100%; height:100%; box-shadow:none}
-    .gw-win-head {padding-top:calc(6px + env(safe-area-inset-top)); padding-left:16px}
-    .gw-win-tabs {padding:0 4px}
-    .gw-win-body {padding:16px 16px 24px}
-    .gw-win-foot {padding-inline:16px}
-    .gw-field {grid-template-columns:80px minmax(0,1fr)}
-    .gw-field + small {margin-left:92px}
+    .gw-win-card {display:flex; flex-direction:column; width:100%; height:100%; border-radius:0; box-shadow:none}
+    .gw-win-rail {flex:none; overflow:visible; border-right:0}
+    .gw-win-main {flex:1}
+    .gw-win-head {display:flex; align-items:center; gap:12px; padding:calc(10px + env(safe-area-inset-top)) 64px 10px 16px; border-bottom:0}
+    .gw-win-head > i {margin:0}
+    .gw-win-head b {font-size:18px; line-height:1.25}
+    #gw_window .gw-win-head small {margin-top:1px; font-size:10px}
+    .gw-win-card #gw_win_close {right:8px; top:calc(8px + env(safe-area-inset-top)); width:44px; height:44px; border:0}
+    .gw-win-tabs {flex-direction:row; gap:4px; padding:0 8px; border-block:1px solid var(--w-edge)}
+    .gw-win-tabs i, .gw-win-top {display:none}
+    .gw-win-card .gw-win-tabs button {flex:1; justify-content:center; min-height:44px; padding:0 4px; border-radius:0; color:var(--w-dim)}
+    .gw-win-card .gw-win-tabs button[aria-selected=true] {color:var(--w-ink); box-shadow:inset 0 -2px var(--w-key)}
+    .gw-steps-bar {grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; margin:0; padding:0; border-top:0; border-bottom:1px solid var(--w-edge)}
+    .gw-win-card .gw-steps-bar button {align-content:start; gap:1px 5px; min-height:52px; padding:7px 4px 7px 7px; border-radius:0; font-size:12.5px; letter-spacing:-.2px}
+    .gw-steps-bar i {grid-row:auto; width:18px; height:18px; font-size:11px}
+    #gw_window .gw-steps-bar small {grid-column:1 / -1; font-size:11px}
+    .gw-steps-bar button + button {border-left:1px solid var(--w-edge) !important}
+    .gw-win-body {padding:18px 16px 24px}
+    .gw-win-foot {flex-wrap:wrap; gap:8px; padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+    #gw_window small.gw-foot-note {display:none}
+    .gw-foot-undo {flex:1 0 100%}
+    .gw-foot-undo ~ .menu_button {flex:1 !important}
+    #gw_window #gw_btn_gen {flex:1}
+    .gw-opt {grid-template-columns:minmax(0,1fr); padding:12px 14px}
+    #gw_pane_base .gw-opt:not(.gw-opt-wide):has(> .gw-opt-body > .menu_button:only-child) {grid-template-columns:minmax(0,1fr) auto} /* 버튼 하나뿐인 줄은 옆에 둔다 */
+    .gw-opt-body > .menu_button {align-self:flex-start}
+    .gw-p-stats {grid-template-columns:minmax(0,1fr)}
+    .gw-p-skill {grid-template-columns:minmax(0,1fr) 72px}
+    .gw-p-skill + .gw-p-skill {margin-top:6px}
+    .gw-p-skill input:last-child {grid-column:1 / -1}
+    #gw_window #gw_picks {grid-template-columns:repeat(2,minmax(0,1fr))}
     #gw_window .text_pole {min-height:44px; font-size:16px} /* 16px보다 작으면 iOS가 화면을 확대한다 */
     #gw_window .menu_button {min-height:44px}
 }

@@ -86,8 +86,8 @@ export async function refreshMine() {
 // ---------- 직접 고르기 ----------
 /** 설정 창의 '상태창의 내 그림' 구역에 들어간다 */
 export const MINE_HTML = `
-    <div class="gw-row"><i id="gw_me_pic"></i><small id="gw_me_note" aria-live="polite"></small></div>
-    <div class="gw-row"><input id="gw_me_pick" class="menu_button" type="button" value="다른 그림 고르기"><input id="gw_me_crop" class="menu_button" type="button" value="얼굴 부분만 쓰기"><input id="gw_me_reset" class="menu_button" type="button" value="페르소나 그림으로 되돌리기"><input id="gw_me_file" type="file" accept="image/*" hidden></div>`;
+    <div class="gw-opt gw-opt-wide"><div class="gw-row"><i id="gw_me_pic"></i><small id="gw_me_note" aria-live="polite"></small></div>
+    <div class="gw-row"><input id="gw_me_pick" class="menu_button" type="button" value="다른 그림 고르기"><input id="gw_me_crop" class="menu_button" type="button" value="얼굴 부분만 쓰기"><input id="gw_me_reset" class="menu_button" type="button" value="페르소나 그림으로 되돌리기"><input id="gw_me_file" type="file" accept="image/*" hidden></div></div>`;
 
 async function request(path, body) {
     const r = await fetch(path, { method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify(body) });

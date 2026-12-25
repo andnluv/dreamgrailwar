@@ -11,10 +11,10 @@ import { parseChoice, processInput, undoTurn, upgrade } from './loop.js';
 import { buildPanel, epiloguePrompt, stripNotes, GW_OPEN, PANEL_RE, SCENES_RE } from './panel.js';
 import { CLASS_HELP, MAX_SKILLS, STATS, STORY, draftPersona, friendlyError, putSummary, recommendedStats, storyOf } from './persona.js';
 
-import { bindEmblems, loadPanelStyle, watchTranslatedPanels } from './display.js';
+import { bindEmblems, loadPanelStyle, loadWindowFonts, watchTranslatedPanels } from './display.js';
 import { MINE_HTML, myPicture, startMine } from './mine.js';
 import { openRecap, watchRecapButton } from './recap-card.js';
-import { bindWindow, windowHtml } from './window.js';
+import { bindWindow, group, row, toggle, windowHtml } from './window.js';
 import { fillInput, watchChoices } from './choose.js';
 
 const MODULE = 'grailwar';
@@ -495,7 +495,7 @@ function checkPersona() {
     const p = readPersona();
     $('#gw_p_stn').text(`${Object.keys(p.story ?? {}).length}/${STORY[p.type]?.length ?? 0}칸 채움`);
     $('#gw_p_sext').toggle($('#gw_p_sex').val() === 'etc');
-    const show = (ok, html) => { $('#gw_p_budget').toggleClass('gw-p-bad', !ok).html(html); return { ok, p }; };
+    const show = (ok, html) => { if (!undoClear) $('#gw_p_state').text(ok ? '저장할 수 있음' : '고칠 곳 있음'); $('#gw_p_budget').toggleClass('gw-p-bad', !ok).html(html); return { ok, p }; };
     if (p.type === 'servant') $('#gw_p_clshelp').text(CLASS_HELP[p.cls] ?? '');
     if (p.keywords.length > 3) return show(false, '기질은 최대 3개까지 선택하세요.');
     if (p.type === 'master') return show(true, '저장할 수 있습니다. 마스터는 능력치 점수 제한이 없습니다.');
@@ -533,69 +533,72 @@ function personaBase(p) {
 function mountPersona() {
     const sel = (id, opts, cur, label) => `<select id="${id}" class="text_pole" aria-label="${label}">${opts.map(([v, l]) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
     const ranks = NPRANK.map(r => [r, r]);
-    const sec = (title, hint, body) => `<div class="gw-p-sec"><b>${title}</b><small>${hint}</small>${body}</div>`;
+    const sec = (label, note, body, wide = false) => row({ label, note, body, wide });
     return `
-    <hr>
     <div id="gw_persona" class="gw-persona">
-    <div class="gw-p-title"><b>페르소나 도우미</b> <small>(이 카드 전용)</small></div>
-    <details class="gw-p-terms"><summary>Fate를 처음 접한다면</summary>
+    <details class="gw-fold"><summary>Fate를 처음 접한다면</summary>
       <dl>
         <dt>성배전쟁</dt><dd>소원을 이루어 주는 성배를 두고 여러 조가 겨루는 싸움입니다. 마지막까지 남은 조가 이깁니다.</dd>
         <dt>마스터</dt><dd>서번트를 불러내 함께 싸우는 마술사입니다.</dd>
         <dt>서번트</dt><dd>마스터의 부름에 응해 나타난 영웅의 혼입니다. 직접 싸우는 쪽입니다.</dd>
         <dt>랭크</dt><dd>A가 가장 높고 E가 가장 낮습니다. C가 보통입니다. EX는 등급으로 잴 수 없을 만큼 뛰어나다는 뜻입니다.</dd>
       </dl></details>
-    <div class="gw-p-sec"><b>내 캐릭터</b>
-      <select id="gw_p_type" class="text_pole" aria-label="종류"><option value="servant">서번트 · 직접 싸우는 영웅</option><option value="master">마스터 · 서번트를 부리는 마술사</option></select>
-      <small>전쟁 탭의 「내 역할」과 함께 바뀝니다. 적던 내용은 종류마다 그대로 남습니다.</small></div>
-    <div class="gw-p-ai">
-      <label for="gw_p_concept"><b>한 줄 콘셉트나 긴 설정으로 AI가 채우기</b></label>
-      <textarea id="gw_p_concept" class="text_pole" rows="3"></textarea>
-      <div class="gw-p-line"><button id="gw_p_draft" type="button" class="menu_button"><i class="fa-solid fa-wand-magic-sparkles"></i> <span>채우기</span></button><small id="gw_p_len"></small></div>
-      <small id="gw_p_ainote" aria-live="polite">${AI_HINT}</small>
-      <div id="gw_p_people" class="gw-p-people"></div>
-      <button id="gw_p_undo" type="button" class="menu_button" style="display:none">채우기 전으로 되돌리기</button>
-    </div>
-    ${sec('이름', '', '<input id="gw_p_name" class="text_pole" maxlength="80" placeholder="이름" aria-label="이름">')}
-    ${sec('성별', '장면 묘사와 호칭에 쓰입니다. 판정은 바꾸지 않습니다.',
-        `<div class="gw-p-two">${sel('gw_p_sex',[['','정하지 않음'],['여성','여성'],['남성','남성'],['etc','직접 적기']],'','성별')}<input id="gw_p_sext" class="text_pole" maxlength="20" placeholder="예: 무성, 비밀" aria-label="성별 직접 적기" style="display:none"></div>`)}
-    ${sec('성향', '앞은 규칙을 대하는 태도, 뒤는 선악입니다. 비슷한 파트너와 만날 확률이 오릅니다.',
+    ${group('내 캐릭터', '아래를 직접 적거나 AI에게 맡깁니다', `
+      ${row({ id: 'gw_p_type', label: '종류', note: '전쟁 탭의 내 역할과 함께 바뀝니다. 적던 내용은 종류마다 그대로 남습니다.',
+        body: '<select id="gw_p_type" class="text_pole"><option value="servant">서번트 · 직접 싸우는 영웅</option><option value="master">마스터 · 서번트를 부리는 마술사</option></select>' })}
+      <div class="gw-opt gw-opt-wide gw-p-ai">
+        <label for="gw_p_concept"><b>한 줄 콘셉트나 긴 설정으로 AI가 채우기</b></label>
+        <textarea id="gw_p_concept" class="text_pole" rows="3"></textarea>
+        <div class="gw-p-line"><button id="gw_p_draft" type="button" class="menu_button"><i class="fa-solid fa-wand-magic-sparkles"></i> <span>채우기</span></button><button id="gw_p_undo" type="button" class="menu_button" style="display:none">채우기 전으로 되돌리기</button><small id="gw_p_len"></small></div>
+        <small id="gw_p_ainote" aria-live="polite">${AI_HINT}</small>
+        <div id="gw_p_people" class="gw-p-people"></div>
+      </div>`)}
+    ${group('기본 정보', '마스터와 서번트가 함께 쓰는 칸', `
+      ${sec('이름', '', '<input id="gw_p_name" class="text_pole" maxlength="80" placeholder="이름" aria-label="이름">')}
+      ${sec('성별', '장면 묘사와 호칭에 쓰입니다. 판정은 바꾸지 않습니다.',
+        `${sel('gw_p_sex',[['','정하지 않음'],['여성','여성'],['남성','남성'],['etc','직접 적기']],'','성별')}<input id="gw_p_sext" class="text_pole" maxlength="20" placeholder="예: 무성, 비밀" aria-label="성별 직접 적기" style="display:none">`)}
+      ${sec('성향', '앞은 규칙을 대하는 태도, 뒤는 선악입니다. 비슷한 파트너와 만날 확률이 오릅니다.',
         `<div class="gw-p-two">${sel('gw_order',[['Lawful','질서'],['Neutral','중립'],['Chaotic','혼돈']],'Neutral','규칙을 대하는 태도')}${sel('gw_moral',[['Good','선'],['Balanced','중립'],['Evil','악']],'Balanced','선악')}</div>`)}
-    ${sec('기질', '무엇을 중요하게 여기는지 최대 3개까지 고릅니다.',
-        `<div class="gw-p-keys" id="gw_keys">${KEYWORDS.map(k => `<label><input type="checkbox" value="${k}"> ${k}</label>`).join('')}</div>`)}
+      ${sec('기질', '무엇을 중요하게 여기는지 최대 3개까지 고릅니다.',
+        `<div class="gw-p-keys" id="gw_keys">${KEYWORDS.map(k => `<label><input type="checkbox" value="${k}"> ${k}</label>`).join('')}</div>`, true)}`)}
     <div id="gw_p_servant">
-      ${sec('클래스', '서번트의 싸움 방식을 정하는 직업입니다.',
-        `<select id="gw_p_cls" class="text_pole" aria-label="클래스">${[['정규', CLS_ORDER], ['이레귤러 참전용', OUTSIDER]].map(([l, items]) => `<optgroup label="${l}">${items.map(c => `<option value="${c}">${clsKo(c)}</option>`).join('')}</optgroup>`).join('')}</select>
-         <small id="gw_p_clshelp" class="gw-p-now"></small>`)}
-      ${sec('능력치', 'A는 5점, E는 1점이고 EX는 8점입니다. 합계가 클래스마다 정해진 점수를 넘을 수 없습니다.',
-        `<button id="gw_p_rec" type="button" class="menu_button">이 클래스의 추천 능력치 넣기</button>
-         <div class="gw-p-stats">${STATS.map(([k, label, hint]) => `<label for="gw_p_${k}"><b>${label}</b><small>${hint}</small></label>${sel('gw_p_' + k, RANK_OPTS, 3, label)}`).join('')}</div>`)}
-      ${sec('보구', '서번트의 필살기이자 상징인 무기나 능력입니다. 랭크가 높을수록 강하고 마력을 많이 씁니다. EX는 능력치 점수도 3점 씁니다.',
-        `<input id="gw_p_npn" class="text_pole" maxlength="80" placeholder="보구 이름" aria-label="보구 이름">
-         <div class="gw-p-two">${sel('gw_p_npr', NPRANK.map(r => [r, '랭크 ' + r]), 'B', '보구 랭크')}${sel('gw_p_npg', RANGE_OPTS.map(([v, l]) => [v, `${l} · ${RANGE_HELP[v]}`]), 'person', '보구가 미치는 범위')}</div>`)}
-      ${sec('스킬', '보구 말고 평소에 쓰는 특기입니다. 2~3개를 권합니다. 이야기에만 쓰이고 전투 판정은 바꾸지 않습니다.',
-        SKILL_ROWS.map(i => `<div class="gw-p-skill"><input id="gw_p_skn${i}" class="text_pole" maxlength="80" placeholder="스킬 ${i + 1} 이름" aria-label="스킬 ${i + 1} 이름">${sel('gw_p_skr' + i, ranks, 'C', `스킬 ${i + 1} 랭크`)}<input id="gw_p_ske${i}" class="text_pole" maxlength="200" placeholder="한 줄 효과" aria-label="스킬 ${i + 1} 효과"></div>`).join(''))}
-      ${sec('약점', '상대가 알아내면 공격당할 때 불리해집니다. 한 줄에 하나씩, 1개 이상 적습니다. 두 번째와 세 번째 약점은 능력치 점수를 1점씩 늘려 줍니다. 같은 약점은 한 번만 셉니다.',
-        '<textarea id="gw_p_weak" class="text_pole" rows="3" placeholder="예: 물에 닿으면 불꽃이 약해진다" aria-label="약점"></textarea>')}
+      ${group('클래스와 능력치', '서번트의 싸움 방식과 강함', `
+        ${row({ id: 'gw_p_cls', label: '클래스', note: '서번트의 싸움 방식을 정하는 직업입니다.',
+          body: `<select id="gw_p_cls" class="text_pole">${[['정규', CLS_ORDER], ['이레귤러 참전용', OUTSIDER]].map(([l, items]) => `<optgroup label="${l}">${items.map(c => `<option value="${c}">${clsKo(c)}</option>`).join('')}</optgroup>`).join('')}</select><small id="gw_p_clshelp"></small>` })}
+        ${sec('능력치', 'A는 5점, E는 1점이고 EX는 8점입니다. 합계가 클래스마다 정해진 점수를 넘을 수 없습니다.',
+          `<div class="gw-p-stats">${STATS.map(([k, label, hint]) => `<div><label for="gw_p_${k}"><b>${label}</b><small>${hint}</small></label>${sel('gw_p_' + k, RANK_OPTS, 3, label)}</div>`).join('')}</div>
+           <button id="gw_p_rec" type="button" class="menu_button">이 클래스의 추천 능력치 넣기</button>`, true)}`)}
+      ${group('보구와 스킬', '이름난 무기와 평소의 특기', `
+        ${sec('보구', '서번트의 필살기이자 상징인 무기나 능력입니다. 랭크가 높을수록 강하고 마력을 많이 씁니다. EX는 능력치 점수도 3점 씁니다.',
+          `<input id="gw_p_npn" class="text_pole" maxlength="80" placeholder="보구 이름" aria-label="보구 이름">
+           <div class="gw-p-two">${sel('gw_p_npr', NPRANK.map(r => [r, '랭크 ' + r]), 'B', '보구 랭크')}${sel('gw_p_npg', RANGE_OPTS.map(([v, l]) => [v, `${l} · ${RANGE_HELP[v]}`]), 'person', '보구가 미치는 범위')}</div>`, true)}
+        ${sec('스킬', '보구 말고 평소에 쓰는 특기입니다. 2~3개를 권합니다. 이야기에만 쓰이고 전투 판정은 바꾸지 않습니다.',
+          SKILL_ROWS.map(i => `<div class="gw-p-skill"><input id="gw_p_skn${i}" class="text_pole" maxlength="80" placeholder="스킬 ${i + 1} 이름" aria-label="스킬 ${i + 1} 이름">${sel('gw_p_skr' + i, ranks, 'C', `스킬 ${i + 1} 랭크`)}<input id="gw_p_ske${i}" class="text_pole" maxlength="200" placeholder="한 줄 효과" aria-label="스킬 ${i + 1} 효과"></div>`).join(''), true)}
+        ${sec('약점', '상대가 알아내면 공격당할 때 불리해집니다. 한 줄에 하나씩, 1개 이상 적습니다. 두 번째와 세 번째 약점은 능력치 점수를 1점씩 늘려 줍니다. 같은 약점은 한 번만 셉니다.',
+          '<textarea id="gw_p_weak" class="text_pole" rows="3" placeholder="예: 물에 닿으면 불꽃이 약해진다" aria-label="약점"></textarea>', true)}`)}
     </div>
     <div id="gw_p_master">
-      ${sec('마술 회로', '마술사가 타고난 마력의 크기입니다. 높을수록 판정과 서번트의 마력 회복에 유리합니다.', sel('gw_p_circ', [['EX', 'EX · 규격 외'], ['A', 'A · 최상급'], ['B', 'B · 뛰어남'], ['C', 'C · 보통'], ['D', 'D · 부족함'], ['E', 'E · 매우 약함']], 'C', '마술 회로'))}
-      ${sec('특기', '잘하는 마술이나 기술입니다.', '<input id="gw_p_spec" class="text_pole" placeholder="예: 새를 부려 정찰하기, 결계 치기" aria-label="특기">')}
-      ${sec('소원', '성배에 빌고 싶은 것입니다. 없어도 됩니다.', '<input id="gw_p_wish" class="text_pole" placeholder="예: 잃어버린 가족을 되찾고 싶다" aria-label="소원">')}
+      ${group('마술사', '마스터만 쓰는 칸', `
+        ${sec('마술 회로', '마술사가 타고난 마력의 크기입니다. 높을수록 판정과 서번트의 마력 회복에 유리합니다.', sel('gw_p_circ', [['EX', 'EX · 규격 외'], ['A', 'A · 최상급'], ['B', 'B · 뛰어남'], ['C', 'C · 보통'], ['D', 'D · 부족함'], ['E', 'E · 매우 약함']], 'C', '마술 회로'))}
+        ${sec('특기', '잘하는 마술이나 기술입니다.', '<input id="gw_p_spec" class="text_pole" placeholder="예: 새를 부려 정찰하기" aria-label="특기">')}
+        ${sec('소원', '성배에 빌고 싶은 것입니다. 없어도 됩니다.', '<input id="gw_p_wish" class="text_pole" placeholder="예: 가족을 되찾고 싶다" aria-label="소원">')}`)}
     </div>
-    <details id="gw_p_story" class="gw-p-terms"><summary>이야기 설정 <small>선택 · <span id="gw_p_stn"></span></small></summary>
+    <details id="gw_p_story" class="gw-fold"><summary>이야기 설정 <small>선택 · <span id="gw_p_stn"></span></small></summary>
       <small>묘사와 대사에만 쓰이고 전투 판정은 바꾸지 않습니다. 비워 두어도 됩니다. 진행 AI에게는 칸마다 300자까지 전합니다.</small>
       ${STORY_KEYS.map(k => {
         const label = Object.values(STORY).flat().find(x => x[0] === k)[1];
-        return `<div id="gw_p_stc_${k}" class="gw-p-sec"><b>${label}</b><small id="gw_p_sth_${k}"></small><textarea id="gw_p_st_${k}" class="text_pole" rows="2" aria-label="${label}"></textarea></div>`;
+        return `<div id="gw_p_stc_${k}" class="gw-p-story"><b>${label}</b><small id="gw_p_sth_${k}"></small><textarea id="gw_p_st_${k}" class="text_pole" rows="2" aria-label="${label}"></textarea></div>`;
       }).join('')}
     </details>
-    <div id="gw_p_budget" class="gw-p-budget"></div>
-    <div class="gw-row"><input id="gw_p_save" class="menu_button" type="button" value="페르소나 저장"><input id="gw_p_apply" class="menu_button" type="button" value="ST 페르소나 설명에 반영"><input id="gw_p_new" class="menu_button" type="button" value="새 ST 페르소나로 저장"></div>
-    <label id="gw_p_srcrow" class="checkbox_label" style="display:none"><input id="gw_p_src" type="checkbox" checked> 새 ST 페르소나에 붙여 넣은 설정 원문도 넣기</label>
-    <small>설명에 반영은 지금 쓰는 ST 페르소나의 설명 아래에 [성배전쟁 설정] 부분을 붙이고, 다시 누르면 그 부분만 바꿉니다. 새 ST 페르소나로 저장은 실리태번의 페르소나 관리에 하나를 새로 만듭니다. 이미 있는 페르소나는 바꾸지 않습니다.</small>
+    ${group('확인하고 내보내기', '실리태번의 페르소나로도 옮길 수 있습니다', `
+      <div id="gw_p_budget" class="gw-opt gw-p-budget"></div>
+      ${row({ label: '지금 쓰는 페르소나에 붙이기', note: '설명 아래에 [성배전쟁 설정] 부분을 붙입니다. 다시 누르면 그 부분만 바꿉니다.', body: '<input id="gw_p_apply" class="menu_button" type="button" value="ST 페르소나 설명에 반영">' })}
+      ${row({ label: '새 페르소나로 만들기', note: '실리태번의 페르소나 관리에 하나를 새로 만듭니다. 이미 있는 페르소나는 바꾸지 않습니다.',
+        body: '<input id="gw_p_new" class="menu_button" type="button" value="새 ST 페르소나로 저장"><label id="gw_p_srcrow" style="display:none"><input id="gw_p_src" type="checkbox" checked> 붙여 넣은 설정 원문도 넣기</label>' })}`)}
     </div>`;
 }
+const PERSONA_FOOT = `<div class="gw-foot-note" aria-live="polite"><span id="gw_p_state"></span><button id="gw_p_unclear" type="button" style="display:none">되돌리기</button></div>
+    <input id="gw_p_clear" class="menu_button" type="button" value="내용 전체 비우기"><input id="gw_p_save" class="menu_button" type="button" value="페르소나 저장">`;
 
 const DRAFT_FAIL = {
     off: '이 환경에서는 AI 요청을 쓸 수 없습니다.',
@@ -606,6 +609,37 @@ const DRAFT_FAIL = {
     invalid: 'AI가 형식에 맞지 않는 답을 보냈습니다. 다시 눌러 보세요.',
 };
 let undoDraft = null;
+/** 도우미에 지금 적힌 내용을 기억하고, 그대로 되돌리는 함수를 돌려준다. skip에 맞는 칸은 건드리지 않는다 */
+function snapshot(skip = '') {
+    const cells = $('#gw_persona').find('input[id], select, textarea').not('[type=button], [type=checkbox]').not(skip).map((_, x) => ({ id: x.id, value: x.value })).get();
+    const keys = $('#gw_keys input:checked').map((_, x) => x.value).get();
+    return () => { cells.forEach(x => $('#' + x.id).val(x.value)); $('#gw_keys input').val(keys); };
+}
+let undoClear = null;
+const blankOf = {}; // 종류마다, 아무것도 적지 않은 처음 모습으로 돌리는 함수
+/** 비운 것을 되돌리는 버튼을 거둔다 */
+function endClear() { undoClear = null; $('#gw_p_unclear').hide().parent().removeClass('gw-foot-undo'); }
+const resetDraft = () => { undoDraft = null; $('#gw_p_undo').hide(); showPeople(); $('#gw_p_ainote').removeClass('gw-warn').text(AI_HINT); };
+/** 지금 종류에 적은 내용과 저장한 페르소나를 비운다. 다른 종류, 진행 중인 전쟁, 풀, 실리태번의 페르소나는 그대로 둔다 */
+async function clearPersona() {
+    if (drafting) return toastr.info('AI가 칸을 쓰는 중입니다. 끝난 뒤에 비우세요.');
+    const s = settings(), c = ctx(), type = formType, who = ROLE_KO[type];
+    if (!await c.callGenericPopup(`<b>${who} 칸에 적은 내용을 모두 비울까요?</b><br>저장해 둔 ${who} 페르소나도 함께 지웁니다.<br>진행 중인 전쟁, 서번트 풀, 실리태번의 페르소나는 그대로입니다.`,
+        c.POPUP_TYPE.CONFIRM, '', { okButton: '모두 비우기', cancelButton: '취소' })) return;
+    const restore = snapshot(), saved = s.personas[type], active = s.persona;
+    blankOf[type](); resetDraft(); $('#gw_p_concept').trigger('input');
+    delete s.personas[type];
+    if (s.persona?.type === type) s.persona = null;
+    save();
+    undoClear = () => {
+        restore(); $('#gw_p_concept').trigger('input');
+        if (saved) s.personas[type] = saved;
+        s.persona = active; save();
+    };
+    checkPersona(); renderSteps();
+    $('#gw_p_state').text(who + ' 내용을 비웠습니다.'); $('#gw_p_unclear').show().parent().addClass('gw-foot-undo');
+    $('.gw-win-body').scrollTop(0);
+}
 let drafting = false;
 let castSize = 0; // 붙여 넣은 설정에 있는 인물 수
 /** 설정에 여러 명이 있으면 지금 채운 사람 말고 다른 사람을 고르는 버튼을 보인다 */
@@ -631,9 +665,8 @@ async function onDraft(who = '', people = []) {
         const room = c.mainApi === 'openai' ? undefined : async prompt => c.maxContext - 64 - (await c.getTokenCountAsync?.(prompt) ?? prompt.length);
         const r = await draftPersona(type, concept, c.generateRaw ? opts => c.generateRaw(opts) : null, { who, room });
         if (!r.persona) return note((DRAFT_FAIL[r.source] ?? DRAFT_FAIL.empty) + ' 적어 둔 내용은 그대로이며, 직접 적어도 됩니다.', true);
-        const before = $('#gw_persona').find('input[id], select, textarea').not('[type=button], #gw_p_concept').map((_, x) => ({ id: x.id, value: x.value })).get();
-        const keys = $('#gw_keys input:checked').map((_, x) => x.value).get();
-        undoDraft = () => { before.forEach(x => $('#' + x.id).val(x.value)); $('#gw_keys input').val(keys); };
+        undoDraft = snapshot('#gw_p_concept');
+        endClear();
         fillPersona(r.persona);
         checkPersona();
         if (!who) { people = r.people; who = people[0]; }
@@ -656,12 +689,14 @@ function switchPersona(type) {
     $('#gw_p_type').val(type);
     const kept = sharedKept[type];
     if (kept) { kept.cells.forEach(x => $('#' + x.id).val(x.value)); $('#gw_keys input').val(kept.keys); }
-    undoDraft = null; $('#gw_p_undo').hide(); showPeople(); $('#gw_p_ainote').removeClass('gw-warn').text(AI_HINT);
+    resetDraft(); endClear();
     togglePersonaType(); checkPersona();
 }
 
 function bindPersona(onType) {
     const s = settings();
+    blankOf.master = snapshot('#gw_p_type, #gw_p_servant *');
+    blankOf.servant = snapshot('#gw_p_type, #gw_p_master *');
     // 예전에는 하나만 저장했다. 역할마다 하나씩 두도록 옮긴다.
     s.personas ??= {};
     if (s.persona?.type) s.personas[s.persona.type] ??= s.persona;
@@ -670,6 +705,7 @@ function bindPersona(onType) {
     for (const type of ['master', 'servant'].filter(t => t !== role).concat(role)) {
         if (s.personas[type]) { fillPersona(s.personas[type]); keepShared(type); }
     }
+    if (!s.personas[role]) blankOf[role](); // 비운 종류에 다른 종류의 이름이 들어가지 않게 한다
     formType = role;
     $('#gw_p_type').val(role);
     togglePersonaType();
@@ -683,10 +719,13 @@ function bindPersona(onType) {
         $('#gw_p_undo').hide(); $('#gw_p_ainote').text('채우기 전 내용으로 되돌렸습니다. 이미 저장했다면 [페르소나 저장]을 다시 눌러야 반영됩니다.');
         checkPersona();
     });
+    $('#gw_p_clear').on('click', clearPersona);
+    $('#gw_p_unclear').on('click', () => { undoClear?.(); endClear(); checkPersona(); renderSteps(); });
     $('#gw_p_save').on('click', () => {
         const r = checkPersona();
-        if (!r.ok) return toastr.warning('규칙에 맞지 않는 항목이 있어 저장하지 않았습니다.');
+        if (!r.ok) { $('#gw_p_budget')[0].scrollIntoView({ block: 'center' }); return toastr.warning('규칙에 맞지 않는 항목이 있어 저장하지 않았습니다.'); }
         s.persona = s.personas[r.p.type] = r.p; save();
+        endClear(); checkPersona();
         renderSteps();
         toastr.success('페르소나 저장 완료. 다음 [로스터 생성]부터 반영됩니다.');
     });
@@ -733,69 +772,57 @@ async function saveAsStPersona() {
 let win = null;
 function mountUi() {
     const presetOpts = ['fuyuki4','fuyuki5'].map(k => `<option value="${k}">${esc(PRESETS[k].label)}</option>`).join('');
-    const field = (id, label, body, attr = '') => `<div class="gw-field"${attr}><label for="${id}">${label}</label>${body}</div>`;
-    const picks = REGULAR.map(c => field('gw_pick_' + c, className(c), `<select id="gw_pick_${c}" class="text_pole"></select>`)).join('');
+    const options = list => list.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+    const select = (id, list, label = '') => `<select id="${id}" class="text_pole"${label ? ` aria-label="${label}"` : ''}>${options(list)}</select>`;
+    const button = (id, label) => `<input id="${id}" class="menu_button" type="button" value="${label}">`;
+    const picks = REGULAR.map(c => `<div><label for="gw_pick_${c}">${className(c)}</label><select id="gw_pick_${c}" class="text_pole"></select></div>`).join('');
     const war = `
-    <div class="gw-win-sec"><h3>현재 전쟁</h3>
-      <div id="gw_roster"></div>
-      <div id="gw_war_btns" class="gw-row"><input id="gw_btn_undo" class="menu_button" type="button" value="직전 구간 되돌리기"><input id="gw_btn_recap" class="menu_button" type="button" value="전쟁 결산 카드"><input id="gw_btn_reset" class="menu_button" type="button" value="전쟁 삭제"></div>
-    </div>
-    <div class="gw-win-sec"><h3>새 전쟁</h3>
-      ${field('gw_prole', '내 역할', '<select id="gw_prole" class="text_pole"><option value="none">미지정</option><option value="master">마스터</option><option value="servant">서번트</option><option value="supervisor">감독관</option></select>')}
-      <div id="gw_summon" class="gw-field"><label for="gw_method">파트너 소환</label><div class="gw-stack">
-        <select id="gw_method" class="text_pole"><option value="none">촉매 없음 · 궁합</option><option value="class">클래스 지정 · 궁합</option><option value="catalyst">촉매 · 서번트 지정</option></select>
-        <small id="gw_method_note"></small>
-        <select id="gw_summon_cls" class="text_pole" aria-label="소환할 클래스">${REGULAR.map(c => `<option value="${c}">${className(c)}</option>`).join('')}</select>
-        <select id="gw_summon_extra" class="text_pole" aria-label="소환할 클래스">${OUTSIDER.map(c => `<option value="${c}">${className(c)}</option>`).join('')}</select>
-        <select id="gw_catalyst" class="text_pole" aria-label="촉매 대상"></select></div></div>
-      ${field('gw_wtype', '전쟁 유형', `<select id="gw_wtype" class="text_pole">${Object.entries(WAR_TYPES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>`)}
-      <small id="gw_wtype_note"></small>
-      <label id="gw_outsider_row"><input id="gw_outsider" type="checkbox"> 내가 이레귤러로 참전</label>
-      ${field('gw_mode', '진영 구성', `<select id="gw_mode" class="text_pole">${presetOpts}<option value="random">랜덤</option></select>`)}
-      ${field('gw_size', '인원', '<input id="gw_size" type="number" class="text_pole" min="7" max="14">', ' id="gw_size_row"')}
-      ${field('gw_mpolicy', '마스터', `<select id="gw_mpolicy" class="text_pole">${Object.entries(MASTER_POLICIES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>`)}
-      <small id="gw_mpolicy_note"></small>
-      <label id="gw_manual_row"><input id="gw_manual" type="checkbox"> 일부 클래스 직접 선택 (나머지는 랜덤)</label>
-      <div id="gw_picks">${picks}</div>
-      <label><input id="gw_events" type="checkbox"> 이벤트·수영복 서번트 포함</label>
-      <label id="gw_extra_row"><input id="gw_extra" type="checkbox"> 8기 이상일 때 엑스트라 클래스 포함</label>
-      <label><input id="gw_tend" type="checkbox"> 클래스 상성(±1) 적용</label>
-      <small>내 진영을 먼저 정합니다. 고정 구성과 직접 선택은 남은 클래스에 적용됩니다.</small>
-    </div>`;
+    ${group('현재 전쟁', '이 채팅에서 진행 중인 전쟁', `<div class="gw-opt gw-opt-wide"><div id="gw_roster"></div>
+      <div id="gw_war_btns" class="gw-row">${button('gw_btn_undo', '직전 구간 되돌리기')}${button('gw_btn_recap', '전쟁 결산 카드')}${button('gw_btn_reset', '전쟁 삭제')}</div></div>`)}
+    ${group('나', '새 전쟁에 누구로 참전할지', `
+      ${row({ id: 'gw_prole', label: '내 역할', note: '마스터와 서번트는 페르소나 도우미에서 꾸밀 수 있습니다.', body: select('gw_prole', [['none', '미지정'], ['master', '마스터'], ['servant', '서번트'], ['supervisor', '감독관']]) })}
+      ${row({ id: 'gw_method', label: '파트너 소환', noteId: 'gw_method_note', attr: ' id="gw_summon"', body: select('gw_method', [['none', '촉매 없음 · 궁합'], ['class', '클래스 지정 · 궁합'], ['catalyst', '촉매 · 서번트 지정']]) +
+        select('gw_summon_cls', REGULAR.map(c => [c, className(c)]), '소환할 클래스') + select('gw_summon_extra', OUTSIDER.map(c => [c, className(c)]), '소환할 클래스') + select('gw_catalyst', [], '촉매 대상') })}`)}
+    ${group('전쟁 규칙', '몇 조가 어떻게 겨루는지', `
+      ${row({ id: 'gw_wtype', label: '전쟁 유형', noteId: 'gw_wtype_note', body: select('gw_wtype', Object.entries(WAR_TYPES)) })}
+      ${toggle('gw_outsider', '내가 이레귤러로 참전', '정규 일곱 조가 아닌 여덟 번째 참가자가 됩니다.', ' id="gw_outsider_row"')}
+      ${toggle('gw_tend', '클래스 상성(±1) 적용', '클래스끼리 유리하고 불리한 관계를 공격 판정에 더합니다.')}`)}
+    ${group('참가자', '내 진영을 먼저 정하고 남은 클래스를 채웁니다', `
+      ${row({ id: 'gw_mode', label: '진영 구성', note: '후유키 4차와 5차는 원작의 참가자로 채웁니다.', body: `<select id="gw_mode" class="text_pole">${presetOpts}<option value="random">랜덤</option></select>` })}
+      ${row({ id: 'gw_size', label: '인원', note: '7기부터 14기까지 고릅니다.', attr: ' id="gw_size_row"', body: '<input id="gw_size" type="number" class="text_pole" min="7" max="14">' })}
+      ${row({ id: 'gw_mpolicy', label: '마스터', noteId: 'gw_mpolicy_note', body: select('gw_mpolicy', Object.entries(MASTER_POLICIES)) })}
+      ${toggle('gw_manual', '일부 클래스 직접 선택', '고르지 않은 클래스는 랜덤입니다.', ' id="gw_manual_row"')}
+      <div id="gw_picks" class="gw-opt">${picks}</div>
+      ${toggle('gw_events', '이벤트·수영복 서번트 포함', '이벤트에서 나온 다른 모습의 서번트도 후보에 넣습니다.')}
+      ${toggle('gw_extra', '8기 이상일 때 엑스트라 클래스 포함', '정규 일곱 클래스 말고 어벤저 같은 클래스도 나옵니다.', ' id="gw_extra_row"')}`)}`;
     const base = `
-    <div class="gw-win-sec"><h3>서번트 풀</h3>
-      <small>풀은 전쟁에 나올 수 있는 서번트 전체의 목록입니다. 처음에 한 번만 받으면 됩니다.</small>
+    ${group('서번트 풀', '전쟁에 나올 수 있는 서번트 전체의 목록', `
       <div id="gw_pool_fail" class="gw-pool-fail" role="alert"><b>풀을 받지 못했습니다.</b><span id="gw_pool_why"></span><span id="gw_pool_todo"></span><input id="gw_btn_retry" class="menu_button" type="button" value="다시 시도"></div>
-      <div id="gw_status" class="gw-status"></div>
-      <div class="gw-row">
-        <input id="gw_btn_update" class="menu_button" type="button" value="FGO 최신 풀 받기">
-        <input id="gw_btn_force" class="menu_button" type="button" value="강제 갱신">
-      </div>
-      <small>강제 갱신은 이미 최신이어도 처음부터 다시 받습니다. 목록이 이상할 때만 쓰세요.</small>
-      <div class="gw-row"><input id="gw_btn_dict" class="menu_button" type="button" value="한글 이름 사전 내보내기(JSON)"></div>
-    </div>
-    <div class="gw-win-sec"><h3>화면과 AI</h3>
-      ${field('gw_theme', '상태창', '<select id="gw_theme" class="text_pole"><option value="light">밝은 칼데아</option><option value="dark">어두운 칼데아</option><option value="line">직사</option></select>')}
-      <small>이 창도 상태창과 같은 색으로 바뀝니다.</small>
-      <label><input id="gw_ai" type="checkbox"> AI 판단 사용 (궁합 소환 · 직접 행동 분류)</label>
-    </div>
-    <div class="gw-win-sec"><h3>상태창의 내 그림</h3>${MINE_HTML}</div>`;
+      <div id="gw_status" class="gw-opt gw-opt-wide gw-status"></div>
+      ${row({ label: '풀 받기', note: '처음에 한 번만 받으면 됩니다.', body: button('gw_btn_update', 'FGO 최신 풀 받기') })}
+      ${row({ label: '처음부터 다시 받기', note: '이미 최신이어도 다시 받습니다. 목록이 이상할 때만 쓰세요.', body: button('gw_btn_force', '강제 갱신') })}
+      ${row({ label: '한글 이름 사전', note: '서번트와 마스터의 한글 이름을 JSON 파일로 저장합니다.', body: button('gw_btn_dict', '사전 내보내기') })}`)}
+    ${group('화면과 AI', '', `
+      ${row({ id: 'gw_theme', label: '상태창', note: '이 창도 상태창과 같은 색으로 바뀝니다.', body: select('gw_theme', [['light', '밝은 칼데아'], ['dark', '어두운 칼데아'], ['line', '직사']]) })}
+      ${toggle('gw_ai', 'AI 판단 사용', '궁합 소환과 직접 행동을 분류할 때 AI에게 묻습니다.')}`)}
+    ${group('상태창의 내 그림', '', MINE_HTML)}`;
     // 확장 메뉴에는 여는 줄만 두고, 설정은 모두 창 안에 있다.
     $('#extensions_settings2').append(`
 <div class="gw-launch">
-  <i class="fa-solid fa-trophy" aria-hidden="true"></i><b>꿈의 성배전쟁</b><small id="gw_version"></small>
+  <i class="fa-solid fa-trophy" aria-hidden="true"></i><b>꿈의 성배전쟁</b><small class="gw-version"></small>
   <button id="gw_btn_window" class="menu_button" type="button">꿈의 성배전쟁 열기</button>
 </div>`);
     fetch(new URL('manifest.json', import.meta.url), { cache: 'no-cache' }).then(r => r.json())
-        .then(m => $('#gw_version').text('v' + m.version)).catch(() => {});
+        .then(m => $('.gw-version').text('v' + m.version)).catch(() => {});
     $('body').append(windowHtml([
-        { id: 'war', label: '전쟁', body: war, foot: '<input id="gw_btn_gen" class="menu_button" type="button" value="로스터 생성(새 전쟁)"><small>로스터는 참가자 명단입니다. 누르면 명단을 짜고 전쟁을 시작합니다.</small>' },
-        { id: 'persona', label: '페르소나 도우미', body: mountPersona() },
-        { id: 'base', label: '기본 설정', body: base },
+        { id: 'war', label: '전쟁', icon: 'fa-chess-knight', hint: '참가자와 규칙을 정하고 전쟁을 시작합니다', body: war,
+            foot: '<small class="gw-foot-note">로스터는 참가자 명단입니다. 누르면 명단을 짜고 전쟁을 시작합니다.</small><input id="gw_btn_gen" class="menu_button" type="button" value="로스터 생성(새 전쟁)">' },
+        { id: 'persona', label: '페르소나 도우미', icon: 'fa-user-pen', hint: '이 카드에서 쓸 내 캐릭터를 만듭니다', body: mountPersona(), foot: PERSONA_FOOT },
+        { id: 'base', label: '기본 설정', icon: 'fa-sliders', hint: '서번트 목록, 화면, 내 그림', body: base },
     ], `<div id="gw_steps" class="gw-steps-bar" aria-label="시작 순서">${[['pool', '풀 받기'], ['role', '역할과 페르소나'], ['war', '전쟁 시작']].map(([id, l], i) =>
         `<button id="gw_step_${id}" type="button"><i>${i + 1}</i><span>${l}</span><small></small></button>`).join('')}</div>`));
     // 풀이 없으면 아무것도 시작할 수 없으므로 풀을 받는 탭부터 연다.
-    win = bindWindow({ onOpen: () => { loadPanelStyle(settings().panelTheme); if (!pack) return 'base'; } });
+    win = bindWindow({ onOpen: () => { loadWindowFonts(); loadPanelStyle(settings().panelTheme); if (!pack) return 'base'; } });
     $('#gw_btn_window').on('click', win.open);
     $('#gw_step_pool').on('click', () => win.show('base'));
     $('#gw_step_role').on('click', () => {
