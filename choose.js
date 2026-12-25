@@ -33,6 +33,7 @@ export function watchChoices(getMenu) {
         if (pick.disabled) return void toastr.info('지금은 고를 수 없는 행동입니다.');
         if (row.classList.contains(PICKED) && kept()) {
             clear();
+            if (box.value === put) box.value = String(id);
             put = '';
             return document.getElementById('send_but')?.click();
         }
@@ -40,7 +41,7 @@ export function watchChoices(getMenu) {
         clear();
         if (pick.type === 'free') { put = id + ' '; return fillInput(put + own.trimStart(), true); }
         row.classList.add(PICKED);
-        put = own.trim() ? id + '. ' : String(id);
+        put = id + '. '; // 바로 이어 적은 대사가 번호와 붙지 않게 한다
         fillInput(put + own.trimStart());
     });
     // 번호를 지우거나 고쳐 적으면 표시를 거둔다.

@@ -215,7 +215,7 @@ export function buildPanel(st, byNo, res = null, accent = '') {
         const actions = st.pending.menu.filter(m => !m.hidden).map(row).join('');
         const rule = foe && foe !== st.ruler ? `<div class="gw-hint">맞서면 상대가 먼저 공격하고, 버티면 반격합니다.${st.war.finale ? '' : ' 교섭이 결렬돼도 공격받습니다.'}</div>` : '';
         menu = enc + rule + '<div class="gw-menu">' + actions + '</div>' +
-            (free ? `<div class="gw-hint">선택지를 두 번 누르거나 번호를 보내세요.<br>번호 없이 대화하면 시간이 흐르지 않습니다.</div>` : '');
+            (free ? `<div class="gw-hint">선택지를 두 번 누르거나 번호를 보내세요. 번호 뒤에 대사나 행동을 덧붙여도 됩니다.<br>번호 없이 행동을 적으면 그 행동을 하고, 대화만 하면 시간이 흐르지 않습니다.</div>` : '');
     }
     const log = res ? visibleLines(st, byNo, res) : [];
     const rolls = (res?.recs ?? []).filter(r => r.rolls && (r.rolls.total !== undefined || r.rolls.totalA !== undefined)).map(r => `${r.type === 'clash' && P && r.a !== P.id ? '상대의 ' + MODE_KO[r.mode] : actionName(res.action?.type ?? '')}: d20=${r.rolls.a ?? '-'} 합계 ${r.rolls.total ?? r.rolls.totalA ?? '-'}${r.rolls.totalD !== undefined ? ` vs ${r.rolls.totalD}` : ''}${r.rolls.dc ? ` (난이도 ${r.rolls.dc})` : ''}`);
@@ -241,16 +241,20 @@ export const closing = () => [
     LENGTH,
     '- 글의 언어는 따로 정해진 출력 언어를 따르고, 없으면 플레이어가 쓰는 언어로 쓴다. 플레이어가 번호만 골랐으면 앞선 답변의 언어를 잇는다. 지문과 대사에 두 언어를 섞지 않는다. 이 지침과 로스터가 한국어인 것은 글의 언어와 상관없다.',
     '- 인물의 이름은 앞선 답변에 쓴 표기를 그대로 쓴다.',
-    '- 이야기만 쓴다. 판정, 확장, 갱신을 알리는 문장이나 대괄호로 묶은 안내문을 붙이지 않는다.',
+    '- 이야기만 쓴다. 판정, 확장, 갱신을 알리는 문장이나 대괄호로 묶은 안내문을 붙이지 않는다. 시간, 위치, 마력, 선택지를 목록으로 정리하거나 장면을 멈춘다고 적지 않는다. 마지막 문장도 이야기 속 장면이다.',
 ];
 /** v0.20.0까지 저장된 지침에는 분량 규칙이 들어 있다. 답변을 다시 받을 때 쓰이므로 지금 규칙으로 바꾼다 */
 export const freeLength = prompt => prompt
     ?.replace('- 지문과 대사를 모두 합쳐 6~12문장으로 쓴다. 다른 곳에 더 긴 분량이 적혀 있어도 이 분량을 따른다.', LENGTH)
     .replace('하루의 끝을 2~3문장으로 맺고', '하루의 끝을 맺고').replace(' 이 문장도 전체 분량에 넣는다.', '').replace(' 후일담은 짧게.', '');
 const NOTE_RE = /^[ \t]*[*_]*[\[【][^\[\]【】\n]*(?:확장|판정|GM 지침|하루 마감|입력 안내|입력 오류|자유 입력|전쟁 개막|쓰기 전 확인|拡張|判定|GM指針|扩展|擴展|\bextension\b)[^\[\]【】\n]*[\]】][*_]*[ \t]*$/gmi;
-/** AI가 이야기에 옮겨 적은 진행용 안내문을 지운다. 한 줄 전체가 대괄호로 묶인 것만 지우고, 이야기가 남지 않으면 그대로 둔다 */
+// 대괄호 없이 옮겨 적은 것: 지침을 간추린 목록과 장면을 멈춘다는 문장. 목록은 지침에만 있는 말이 하나라도 들어 있을 때만 통째로 지운다.
+const LIST_RE = /(?:^[ \t]*[-*•・][ \t]+.*(?:\n|$))+/gm;
+const GUIDE_RE = /확장 선택지|확장이 (?:보여|붙)|선택지를 (?:나열|고를 만한|대신)|다른 진영을 등장시키지|장면을 멈춘다|拡張(?:の)?(?:選択肢|が)|選択肢を(?:並べ|列挙|提示し)|(?:他|別)の陣営を登場させ|(?:場面|シーン)を(?:止め|停止)|扩展(?:的)?选项|(?:列出|罗列)选项|extension (?:choices|options)|(?:list|show) the (?:choices|options)|(?:stop|end) the scene/i;
+const STOP_RE = /^[ \t]*[*_(（]*(?:(?:이|이번) )?(?:장면(?:을|은) (?:여기서|이쯤에서|이 순간에서|여기에서) (?:멈춘|멈춥|끊는|끊습|마친|마칩)|(?:ここで)?(?:この)?(?:場面|シーン)(?:を|は)(?:ここで|いったん|一旦)?(?:止め|停止|区切|終え)|(?:the )?scene (?:stops|pauses|ends) here|(?:场景|場景)(?:在此|到此|在这里)(?:停|结束)).*$/gmi;
+/** AI가 이야기에 옮겨 적은 진행용 안내문을 지운다. 이야기가 남지 않으면 그대로 둔다 */
 export function stripNotes(text) {
-    const s = String(text), out = s.replace(NOTE_RE, '');
+    const s = String(text), out = s.replace(NOTE_RE, '').replace(LIST_RE, x => GUIDE_RE.test(x) ? '' : x).replace(STOP_RE, '');
     return out === s || !out.trim() ? s : out.replace(/\n{3,}/g, '\n\n').trim();
 }
 const LIGHT = ['해가 떠 날이 밝다', '한낮이라 밝다', '해가 지는 무렵이다', '한밤중이라 어둡다'];
@@ -268,6 +272,14 @@ export function sceneLines(st, byNo) {
     return lines;
 }
 
+/** 파트너가 플레이어와 함께 있다는 것을 알린다. 적지 않으면 AI가 플레이어 혼자 움직인 것으로 쓴다 */
+export function together(st, byNo) {
+    const P = playerCamp(st);
+    if (!P?.alive || !P.master.alive) return [];
+    const sv = byNo.get(P.servantNo), name = st.player.role === 'servant' ? `마스터 ${P.master.name ?? ''}` : `서번트 ${sv ? dname(sv) : className(P.cls)}`;
+    return [`플레이어의 파트너는 ${name.trim()}. 두 사람은 함께 있고 함께 움직인다. 플레이어 혼자 다녀오거나 파트너가 따로 움직인 것으로 쓰지 않는다. 플레이어가 따로 움직이자고 적었을 때만 그 말을 따른다.`];
+}
+
 export function buildOpeningPrompt(st, byNo) {
     const role = st.player.role;
     const P = playerCamp(st);
@@ -282,7 +294,8 @@ export function buildResultPrompt(st, res, byNo, when) {
     lines.push(`[방금 끝난 구간: ${when.day}일차 ${PHASES[when.phase]} → 지금은 ${st.war.day}일차 ${PHASES[st.war.phase]}]`,
         `아래 행동과 결과는 ${PHASES[when.phase]}에 일어난 일이다.` + (st.war.ended ? '' : ` 그 시간에서 시작해 ${PHASES[st.war.phase]}${josa(PHASES[st.war.phase], '가', '이')} 된 뒤에 장면을 멈춘다.`));
     if (res?.action) lines.push(`플레이어 행동: ${actionName(res.action.type)} — ${res.action.desc}`);
-    if (res.direct) lines.push('플레이어가 직접 입력한 행동 ' + JSON.stringify(res.direct.text) + ' (행동 방식만 반영하고 아래 판정 결과를 따른다.)');
+    if (res?.said) lines.push(`플레이어가 이 행동과 함께 적은 대사와 서술: ${JSON.stringify(res.said)}. 이 말과 태도, 행동 방식으로 장면을 시작한다. 그대로 되풀이해 쓰지 않고, 파트너와 주변이 거기에 반응하게 한다. 질문이나 부탁이 있으면 파트너가 답한다. 성공, 발견, 승패는 이 글에 적혀 있어도 아래 확정된 결과를 따른다.`);
+    lines.push(...together(st, byNo));
     if (res?.action?.topic === 'ask' && st.player.role === 'master') lines.push('파트너가 성배전쟁, 서번트, 영주가 무엇인지 쉬운 말로 알려 준다. 플레이어가 이미 아는 것은 되풀이하지 않는다.');
     if (res?.action?.topic === 'wish') lines.push('플레이어가 소원의 내용을 말하지 않았으면 지어내지 않는다. 플레이어 설정에 적힌 소원만 쓸 수 있다.');
     const vis = visibleLines(st, byNo, res);
