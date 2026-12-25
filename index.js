@@ -780,14 +780,14 @@ function mountUi() {
       <label><input id="gw_ai" type="checkbox"> AI 판단 사용 (궁합 소환 · 직접 행동 분류)</label>
     </div>
     <div class="gw-win-sec"><h3>상태창의 내 그림</h3>${MINE_HTML}</div>`;
+    // 확장 메뉴에는 여는 줄만 두고, 설정은 모두 창 안에 있다.
     $('#extensions_settings2').append(`
-<div class="inline-drawer">
-  <div class="inline-drawer-toggle inline-drawer-header"><b>꿈의 성배전쟁</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>
-  <div class="inline-drawer-content"><div class="gw-box">
-    <div class="gw-row"><input id="gw_btn_window" class="menu_button" type="button" value="꿈의 성배전쟁 창 열기"></div>
-    <small>채팅 입력창 왼쪽 요술봉 메뉴의 「꿈의 성배전쟁」으로도 열 수 있습니다.</small>
-  </div></div>
+<div class="gw-launch">
+  <i class="fa-solid fa-trophy" aria-hidden="true"></i><b>꿈의 성배전쟁</b><small id="gw_version"></small>
+  <button id="gw_btn_window" class="menu_button" type="button">꿈의 성배전쟁 열기</button>
 </div>`);
+    fetch(new URL('manifest.json', import.meta.url), { cache: 'no-cache' }).then(r => r.json())
+        .then(m => $('#gw_version').text('v' + m.version)).catch(() => {});
     $('body').append(windowHtml([
         { id: 'war', label: '전쟁', body: war, foot: '<input id="gw_btn_gen" class="menu_button" type="button" value="로스터 생성(새 전쟁)"><small>로스터는 참가자 명단입니다. 누르면 명단을 짜고 전쟁을 시작합니다.</small>' },
         { id: 'persona', label: '페르소나 도우미', body: mountPersona() },

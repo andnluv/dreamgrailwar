@@ -13,6 +13,13 @@
 :is(.gw-box,.custom-gw-box) label:has(> input[type=checkbox]) {display:flex; align-items:center; gap:6px}
 :is(.gw-roster,.custom-gw-roster) {table-layout:fixed; overflow-wrap:anywhere}
 
+/* 확장 메뉴에서 설정 창을 여는 한 줄 */
+.gw-launch {display:flex; align-items:center; flex-wrap:wrap; gap:4px 6px; box-sizing:border-box; margin:5px 0; padding:4px 5px 4px 8px; border:1px solid var(--SmartThemeBorderColor, #8888); border-radius:10px}
+.gw-launch > i {color:#d0504a; font-size:.85em}
+.gw-launch > b {white-space:nowrap}
+.gw-launch > small {opacity:.65; font-size:.75em}
+.gw-launch > .menu_button {width:auto; margin:0 0 0 auto; padding:4px 8px; white-space:nowrap; font-size:.8em}
+
 /* 페르소나 도우미. 설정 창에만 나오므로 custom- 접두사가 필요 없다. */
 .gw-persona, #gw_p_servant, #gw_p_master {display:flex; flex-direction:column; gap:14px}
 .gw-persona small {display:block; opacity:.75; line-height:1.45; font-size:.9em}

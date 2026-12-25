@@ -7,6 +7,6 @@
     "css": "style.css",
     "generate_interceptor": "grailwarIntercept",
     "author": "andnluv",
-    "version": "0.19.1",
+    "version": "0.19.2",
     "homePage": "https://github.com/andnluv/dreamgrailwar"
 }
