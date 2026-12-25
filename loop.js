@@ -1,12 +1,12 @@
 // 꿈의 성배전쟁 — 한 판의 생성·진행 글루 (순수 로직, DOM 비의존)
-import { classify, declined, hangul, refuses } from './decisions.js';
+import { classify, declined, hangul, plainAction, refuses } from './decisions.js';
 import * as E from './engine.js';
 import { initRelations, initTrust } from './relations.js';
 import { initSpecial } from './special.js';
 import { initBlack } from './black.js';
 import { renameWeakness, weaknessFor } from './weakness.js';
 import { recordTurn } from './recap.js';
-import { buildPanel, buildOpeningPrompt, buildResultPrompt, sceneLines, closing, freeLength, DIRECTIVE, SCENES_RE } from './panel.js';
+import { buildPanel, buildOpeningPrompt, buildResultPrompt, sceneLines, together, closing, freeLength, DIRECTIVE, SCENES_RE } from './panel.js';
 
 // 전각 숫자와 문장 부호를 반각으로 읽는다. 글자 수는 바뀌지 않는다.
 const halfWidth = s => s.replace(/[！-～]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)).replaceAll('、', ',').replaceAll('。', '.');
@@ -116,9 +116,9 @@ export function handleSend(st, text, byNo, rng = Math.random, direct = null) {
         const numeric = /^[\[(]?\s*\d{1,2}(?!\d)/.test(halfWidth(String(text ?? '').trim()));
         // 첫 물음에는 번호 없이 답했을 수 있으므로 문구만 바꾼다. 번호와 효과는 그대로다.
         for (const m of st.pending.menu) if (m.topic === 'wish') m.desc = '파트너와 이야기를 더 나눈다';
-        st.resultPrompt = note(['[자유 입력] 플레이어가 선택지 대신 자유롭게 행동·대화한다. 시간은 흐르지 않았고 판정은 없다. 전투·정보 공개·생사 같은 확정되지 않은 결과를 만들지 말 것. 판정이 필요한 행동은 시작하기 직전에서 멈춘다.', ...sceneLines(st, byNo)].join('\n'));
+        st.resultPrompt = note(['[자유 입력] 플레이어가 선택지 대신 자유롭게 행동·대화한다. 시간은 흐르지 않았고 판정은 없다. 전투·정보 공개·생사 같은 확정되지 않은 결과를 만들지 말 것. 판정이 필요한 행동은 시작하기 직전에서 멈춘다.', ...together(st, byNo), ...sceneLines(st, byNo)].join('\n'));
         st.lastPanel = buildPanel(st, byNo, null);
-        return { handled: true, free: true, ...(numeric && { notice: '번호 선택이 아니라 대화로 처리했습니다. 행동을 고르려면 번호만 입력하세요.' }) };
+        return { handled: true, free: true, ...(numeric && { notice: '번호 선택이 아니라 대화로 처리했습니다. 행동을 고르려면 번호를 맨 앞에 적으세요.' }) };
     }
     const when = { day: st.war.day, phase: st.war.phase };
     const snap = JSON.stringify({ ...st, entries: undefined, prevSnap: undefined, resultPrompt: undefined, lastPanel: undefined });
@@ -129,6 +129,7 @@ export function handleSend(st, text, byNo, rng = Math.random, direct = null) {
     st.direct = direct;
     res.fallen = alive.filter(id => !E.campById(st, id).alive);
     if (direct) res.direct = direct;
+    res.said = direct ? direct.text : choice.rest; // 번호 뒤에 덧붙인 대사와 서술
     recordTurn(st, res);
     st.resultPrompt = buildResultPrompt(st, res, byNo, when);
     st.lastPanel = buildPanel(st, byNo, res);
@@ -177,9 +178,32 @@ export function upgrade(st, byNo) {
     return st;
 }
 
+const STOPPED = 'AI 판단을 멈췄습니다. 시간은 흐르지 않았으니 다시 입력해 주세요.';
+/** 확장이 이미 알린 까닭을 AI가 옮겨 쓰지 않고 같은 장면을 잇게 한다 */
+function hold(st, error) {
+    st.lastPanel = st.lastPanel?.replace(SCENES_RE, '');
+    st.resultPrompt = note('[입력 안내] ' + error + ' 이 안내는 확장이 이미 알렸으므로 옮겨 쓰지 않는다. 시간은 흐르지 않았다. 같은 장면에서 플레이어의 선택을 다시 기다리는 모습만 쓴다.');
+}
+
+/** 번호 없이 적은 글. 행동을 하겠다는 뜻이 분명하면 그 행동으로 판정하고, 나머지는 시간이 흐르지 않는 대화다 */
+async function plainInput(st, text, byNo, generate, rng) {
+    const others = E.otherActions(st), menu = [...st.pending.menu.filter(m => !m.hidden), ...others];
+    const got = await plainAction(menu, text, generate, E.playerCamp(st)?.np.name, !!st.pending.encounter);
+    if (got?.source === 'stopped') { hold(st, STOPPED); return { handled: true, error: STOPPED, stopped: true }; }
+    if (!got?.id) {
+        const out = handleSend(st, text, byNo, rng);
+        if (got?.ask) out.notice = got.ask === 'risky' ? '대화로 이어 갑니다. 영주, 보구, 배신을 쓰려면 번호로 고르거나 직접 행동 번호 뒤에 적어 주세요.' : '둘 이상의 행동으로 읽혀 대화로 이어 갑니다. 행동하려면 하나만 적거나 번호를 보내 주세요.';
+        return out;
+    }
+    const action = others.find(m => m.id === got.id), out = handleSend(st, String(got.id), byNo, rng, { ...got, text, ...(action && { action }) });
+    if (out.res) out.notice = `"${out.res.action.desc.replace(/ \([^()]*\)$/, '')}"로 읽고 진행했습니다. 뜻과 다르면 [직전 구간 되돌리기]를 누르세요.`;
+    return out;
+}
+
 export async function processInput(st, text, byNo, generate, rng = Math.random) {
     if (!st?.war || st.war.ended) return { handled:false };
     const choice = readChoice(text, freeId(st));
+    if (!choice && !/^[\[(]?\s*\d/.test(halfWidth(String(text ?? '').trim()))) return plainInput(st, text, byNo, generate, rng);
     // 직접 행동의 번호는 구간마다 달라진다. 선택지보다 큰 번호 뒤에 글을 적었으면 직접 행동으로 읽는다.
     if (!choice || (choice.id !== freeId(st) && !(choice.id > freeId(st) && choice.rest))) return handleSend(st, text, byNo, rng);
     const body = choice.rest, others = E.otherActions(st);
@@ -191,15 +215,14 @@ export async function processInput(st, text, byNo, generate, rng = Math.random) 
         if (hit) return handleSend(st, String(hit), byNo, rng, { action: st.pending.menu.find(m => m.id === hit) });
     }
     if (!decision.id) {
-        const error = decision.source === 'stopped' ? 'AI 판단을 멈췄습니다. 시간은 흐르지 않았으니 다시 입력해 주세요.' :
+        const error = decision.source === 'stopped' ? STOPPED :
             { risky: '영주, 보구, 배신을 쓰려는 뜻이 분명하지 않아 실행하지 않았습니다. 원하는 행동의 번호를 입력해 주세요.',
                 mixed: '둘 이상의 행동으로 읽혀 실행하지 않았습니다. 하나만 적거나 원하는 행동의 번호를 입력해 주세요.' }[decision.ask] ??
             (decision.fallback !== 'none' && !hangul(body) ? 'AI의 답을 받지 못해 어떤 행동인지 읽지 못했습니다. 대화로 이어 갑니다. 행동하려면 번호로 골라 주세요.' :
                 '지금 고를 수 있는 행동과 맞지 않아 대화로 이어 갑니다. 시간은 흐르지 않았습니다.');
         const talk = !decision.ask && decision.source !== 'stopped';
-        st.lastPanel = st.lastPanel?.replace(SCENES_RE, '');
-        st.resultPrompt = talk ? note(['[자유 입력] 플레이어가 적은 행동에 맞는 판정이 없다. 시간은 흐르지 않았다. 말과 가벼운 행동에는 장면 안에서 답하고, 정보 공개나 휴전 같은 새 결과는 만들지 않는다.', ...sceneLines(st, byNo)].join('\n')) :
-            note('[입력 안내] ' + error + ' 이 안내는 확장이 이미 알렸으므로 옮겨 쓰지 않는다. 시간은 흐르지 않았다. 같은 장면에서 플레이어의 선택을 다시 기다리는 모습만 쓴다.');
+        hold(st, error);
+        if (talk) st.resultPrompt = note(['[자유 입력] 플레이어가 적은 행동에 맞는 판정이 없다. 시간은 흐르지 않았다. 말과 가벼운 행동에는 장면 안에서 답하고, 정보 공개나 휴전 같은 새 결과는 만들지 않는다.', ...together(st, byNo), ...sceneLines(st, byNo)].join('\n'));
         return { handled:true, error, stopped: decision.source === 'stopped' };
     }
     const action = others.find(m => m.id === decision.id);

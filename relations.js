@@ -82,9 +82,10 @@ export function standing(st, id) {
 }
 
 // ---------- 파트너 신뢰 ----------
+// 영주를 아끼는 마스터도 대화와 전투만으로 유대(8)에 이를 수 있다.
 const TRUST = { // [변화, 이 이유로 오를 수 있는 한도, 표시 문구]
-    talk: [1, 6, '파트너와 대화를 나눴다'],
-    win: [1, 7, '함께 싸워 유효타를 냈다'],
+    talk: [1, 8, '파트너와 대화를 나눴다'],
+    win: [1, 10, '함께 싸워 유효타를 냈다'],
     rescue: [1, 10, '영주로 위기를 함께 넘겼다'],
     reckless: [-1, 0, '중상을 입은 채 먼저 공격했다'],
     drain: [-1, 0, '보구로 마력을 거의 소진했다'],
@@ -120,6 +121,6 @@ export function trustMod(st, id) {
     if (id !== st.player.campId) return 0;
     return { 불신: -1, 유대: 1 }[trustStage(st)] ?? 0;
 }
-export const canTalk = st => !!trustStage(st) && !(st.trust.day === st.war.day && st.trust.used.includes('talk')) && st.trust.value < 6;
+export const canTalk = st => !!trustStage(st) && !(st.trust.day === st.war.day && st.trust.used.includes('talk')) && st.trust.value < TRUST.talk[1];
 /** 서번트 플레이어가 마스터에게 영주를 청할 수 있는가 */
 export const canPlead = st => ['신뢰', '유대'].includes(trustStage(st));
