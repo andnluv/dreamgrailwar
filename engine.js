@@ -1,4 +1,4 @@
-// 성배전쟁 시뮬 — 판정 엔진 (순수 로직, DOM·SillyTavern 비의존)
+// 꿈의 성배전쟁 — 판정 엔진 (순수 로직, DOM·SillyTavern 비의존)
 // 원칙: 숫자·생존·정보 공개는 엔진이 소유하고, LLM은 결과를 서술만 한다.
 import { parseRank } from './pool.js';
 import { relation, shiftRelation, initRelations, allied, allyOf, revealAlliance, canAlly, formAlliance, betray, pruneAlliances, jointAlly, initTrust, shiftTrust, trustMod, canTalk, canPlead } from './relations.js';

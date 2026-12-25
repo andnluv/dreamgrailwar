@@ -1,4 +1,4 @@
-// 성배전쟁 시뮬 — 서번트 풀 확장 (SillyTavern third-party extension)
+// 꿈의 성배전쟁 — 설정과 실리태번 연결 (SillyTavern third-party extension)
 // 풀 데이터는 이 확장이 소유한다. 로어북에는 이번 전쟁 참가자만 프롬프트로 주입한다.
 import { buildPack, candidates, classCounts, fetchDetail, poolFailure, REGULAR, OUTSIDER } from './pool.js';
 import { buildPrompt, className, dname, PRESETS } from './roster.js';
@@ -246,7 +246,7 @@ const chatKey = c => [c.groupId, c.characters?.[c.characterId]?.avatar ?? c.char
 const WAIT = '앞의 요청을 처리하고 있습니다. 끝난 뒤 다시 시도해 주세요.';
 async function onGenerate() {
     if (!pack) { win?.show('base'); return toastr.warning('먼저 풀을 받아주세요.'); }
-    if (!isActiveCard()) return toastr.warning('성배전쟁 카드에서만 시작할 수 있습니다.');
+    if (!isActiveCard()) return toastr.warning('꿈의 성배전쟁 카드에서만 시작할 수 있습니다.');
     const c = ctx(), previous = getState(), key = chatKey(c);
     if (busy.has(key)) return toastr.info(WAIT);
     if (!c.chat.length || c.chat.at(-1)?.is_user) return toastr.warning('첫 인사가 표시된 채팅에서 시작하세요.');
@@ -782,10 +782,10 @@ function mountUi() {
     <div class="gw-win-sec"><h3>상태창의 내 그림</h3>${MINE_HTML}</div>`;
     $('#extensions_settings2').append(`
 <div class="inline-drawer">
-  <div class="inline-drawer-toggle inline-drawer-header"><b>성배전쟁 시뮬 — 서번트 풀</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>
+  <div class="inline-drawer-toggle inline-drawer-header"><b>꿈의 성배전쟁</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>
   <div class="inline-drawer-content"><div class="gw-box">
-    <div class="gw-row"><input id="gw_btn_window" class="menu_button" type="button" value="성배전쟁 창 열기"></div>
-    <small>채팅 입력창 왼쪽 요술봉 메뉴의 「성배전쟁」으로도 열 수 있습니다.</small>
+    <div class="gw-row"><input id="gw_btn_window" class="menu_button" type="button" value="꿈의 성배전쟁 창 열기"></div>
+    <small>채팅 입력창 왼쪽 요술봉 메뉴의 「꿈의 성배전쟁」으로도 열 수 있습니다.</small>
   </div></div>
 </div>`);
     $('body').append(windowHtml([
@@ -861,7 +861,7 @@ function mountUi() {
             if (!r.updated) toastr.info('이미 최신 풀입니다.');
             else toastr.success('풀을 받았습니다.');
         } catch (e) {
-            console.error('[성배전쟁] 풀 받기 실패', e);
+            console.error('[꿈의 성배전쟁] 풀 받기 실패', e);
             poolJob = poolFailure(e, navigator.onLine !== false);
             toastr.error('풀을 받지 못했습니다. 까닭은 기본 설정 탭에 있습니다.');
         }

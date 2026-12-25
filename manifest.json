@@ -1,5 +1,5 @@
 {
-    "display_name": "성배전쟁 시뮬 — 서번트 풀",
+    "display_name": "꿈의 성배전쟁",
     "loading_order": 20,
     "requires": [],
     "optional": [],
@@ -7,6 +7,6 @@
     "css": "style.css",
     "generate_interceptor": "grailwarIntercept",
     "author": "andnluv",
-    "version": "0.19.0",
+    "version": "0.19.1",
     "homePage": "https://github.com/andnluv/dreamgrailwar"
 }

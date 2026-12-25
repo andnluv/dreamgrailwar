@@ -1,4 +1,4 @@
-// 성배전쟁 시뮬 — 패널·결과 프롬프트 생성 (순수 함수, DOM 비의존)
+// 꿈의 성배전쟁 — 패널·결과 프롬프트 생성 (순수 함수, DOM 비의존)
 import { PHASES, TIER_KO, woundName, zoneName, actionName, active, nearby, campById, playerCamp, nameOf, josa } from './engine.js';
 import { TRUST_STAGES, trustStage, standing, knownAlly } from './relations.js';
 import { alignText, className, dname as dnameFull, npText } from './roster.js';

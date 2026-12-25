@@ -1,4 +1,4 @@
-// 성배전쟁 시뮬 — 서번트 풀 로직 (Atlas Academy FGO 데이터 → 풀 팩)
+// 꿈의 성배전쟁 — 서번트 풀 로직 (Atlas Academy FGO 데이터 → 풀 팩)
 // 순수 함수만 포함. SillyTavern·DOM에 의존하지 않는다.
 
 export const STAT_KEYS = ['strength', 'endurance', 'agility', 'magic', 'luck', 'np'];

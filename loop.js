@@ -1,4 +1,4 @@
-// 성배전쟁 시뮬 — 한 판의 생성·진행 글루 (순수 로직, DOM 비의존)
+// 꿈의 성배전쟁 — 한 판의 생성·진행 글루 (순수 로직, DOM 비의존)
 import { classify, declined, hangul, refuses } from './decisions.js';
 import * as E from './engine.js';
 import { initRelations, initTrust } from './relations.js';

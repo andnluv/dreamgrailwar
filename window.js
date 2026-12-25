@@ -8,7 +8,7 @@ export function windowHtml(tabs, top = '') {
     return `
 <div id="${WIN}" class="gw-win" hidden>
   <div class="gw-win-card" role="dialog" aria-modal="true" aria-labelledby="gw_win_title" tabindex="-1">
-    <div class="gw-win-head"><b id="gw_win_title">성배전쟁 시뮬</b><button id="gw_win_close" type="button" aria-label="닫기"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="gw-win-head"><b id="gw_win_title">꿈의 성배전쟁</b><button id="gw_win_close" type="button" aria-label="닫기"><i class="fa-solid fa-xmark"></i></button></div>
     <div class="gw-win-tabs" role="tablist">${tabs.map(t => `<button id="gw_tab_${t.id}" type="button" role="tab" data-tab="${t.id}" aria-controls="gw_pane_${t.id}">${t.label}</button>`).join('')}</div>${top}
     <div class="gw-win-body">${tabs.map(t => `<div id="gw_pane_${t.id}" class="gw-box gw-win-pane" role="tabpanel" aria-labelledby="gw_tab_${t.id}" data-pane="${t.id}">${t.body}</div>`).join('')}</div>
     ${tabs.filter(t => t.foot).map(t => `<div class="gw-win-foot" data-pane="${t.id}">${t.foot}</div>`).join('')}
@@ -92,7 +92,7 @@ function addMenuItem(open, tries = 0) {
     if (!menu) { if (tries < 40) setTimeout(() => addMenuItem(open, tries + 1), 500); return; }
     const box = document.createElement('div');
     box.className = 'extension_container interactable';
-    box.innerHTML = `<div id="${MENU}" class="list-group-item flex-container flexGap5 interactable" tabindex="0"><div class="fa-solid fa-trophy extensionsMenuExtensionButton"></div><span>성배전쟁</span></div>`;
+    box.innerHTML = `<div id="${MENU}" class="list-group-item flex-container flexGap5 interactable" tabindex="0"><div class="fa-solid fa-trophy extensionsMenuExtensionButton"></div><span>꿈의 성배전쟁</span></div>`;
     const item = box.firstElementChild;
     item.addEventListener('click', open);
     item.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); item.click(); } });
