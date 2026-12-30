@@ -15,6 +15,8 @@ import { bindEmblems, loadPanelStyle, loadWindowFonts, watchTranslatedPanels } f
 import { MINE_HTML, myPicture, startMine } from './mine.js';
 import { openRecap, watchRecapButton } from './recap-card.js';
 import { bindWindow, group, row, toggle, windowHtml } from './window.js';
+import { partnerEditor } from './partner-ui.js';
+import { displayPicture } from './bot-source.js';
 import { fillInput, watchChoices } from './choose.js';
 
 const MODULE = 'grailwar';
@@ -44,7 +46,7 @@ function isActiveCard() {
 }
 
 // ---------- 풀 저장소 ----------
-let pack = null;
+let pack = null, editor = null;
 function loadPack() {
     try { pack = JSON.parse(localStorage.getItem(LS_PACK) || 'null'); } catch { pack = null; }
     return pack;
@@ -120,6 +122,7 @@ function syncPrompt() {
     const active = isActiveCard();
     if (active) loadPanelStyle(settings().panelTheme);
     if (active && (pack || getState()?.entries)) upgrade(getState(), byNo());
+    displayPicture(active ? getState()?.bot : null);
     const text = active ? buildPrompt(getState(), byNo()) : '';
     // position 1 = IN_CHAT, depth 2
     c.setExtensionPrompt(PROMPT_KEY, text, 1, 2, false, 0);
@@ -172,14 +175,18 @@ function renderRoster() {
     $('#gw_war_btns').toggle(!!st);
     $('#gw_btn_recap').toggle(!!st?.war?.ended);
     syncRecapButton();
-    if (st?.setup) { el.text('첫 입력으로 소환을 시작하세요.'); return; }
+    if (st?.setup) {
+        const bot = st.setup.bot;
+        el.text((bot ? '계약 예정 · ' + bot.profile.name + ' (' + (bot.keep ? '기존 관계' : '초면') + ') · ' : '') + '첫 입력으로 소환을 시작하세요.');
+        return;
+    }
     if (!st?.camps?.length) { el.html('<i>아직 로스터(참가자 명단)가 없습니다.</i>'); return; }
     const map = byNo();
     const rows = [...st.camps, ...(st.ruler ? [st.ruler] : [])].map(c => {
         const s = map.get(c.servantNo);
         const m = c.master;
         const own = c.id === st.player.campId;
-        const mt = c === st.ruler ? '없음(중립)' : !own && !c.masterKnown ? '미상' : m?.kind === 'player' ? '플레이어' : m?.kind === 'canon' ? `${m.name}${m.est ? '*' : ''} (원작)` : (m?.name ? `${m.name} (NPC)` : '-');
+        const mt = c === st.ruler ? '없음(중립)' : !own && !c.masterKnown ? '미상' : m?.kind === 'player' ? '플레이어' : m?.kind === 'bot' ? m.name + ' (파트너)' : m?.kind === 'canon' ? `${m.name}${m.est ? '*' : ''} (원작)` : (m?.name ? `${m.name} (NPC)` : '-');
         const sv = c.servantPlayer ? '플레이어' : own || c.trueNameLevel >= 3 ? dname(s) : '미상';
         return `<tr><td>${esc(own ? className(c.cls) : nameOf(c))}</td><td>${esc(sv)}</td><td>${esc(mt)}</td><td>${own ? '-' : c.trueNameLevel + '/3'}</td><td>${c.dormant ? '미현계' : c.alive ? '생존' : '탈락'}</td></tr>`;
     }).join('');
@@ -210,6 +217,7 @@ const TYPE_NOTE = {
     ruler: '일곱 조가 겨루고 중립 룰러가 심판을 봅니다. 은닉 위반이 쌓이면 경고, 공격 금지, 토벌 선언으로 제재합니다.',
 };
 const METHOD_NOTE = {
+    bot:'실리태번에 등록된 한 명을 이 전쟁의 파트너로 지정합니다.',
     none: '성향과 기질이 나와 비슷한 서번트가 올 확률이 높습니다. 누가 올지는 정할 수 없습니다.',
     class: '클래스만 정하고, 그 안에서 나와 어울리는 서번트가 옵니다.',
     catalyst: '촉매는 부르고 싶은 영웅과 인연이 있는 물건입니다. 고른 서번트가 반드시 옵니다.',
@@ -222,10 +230,12 @@ const POLICY_NOTE = {
 function togglePickRows() {
     const s = settings(), outsider = isOutsider(s), standard = s.warType === 'standard';
     $('#gw_summon').toggle(s.playerRole === 'master');
-    $('#gw_method_note').text(METHOD_NOTE[s.method]);
-    $('#gw_catalyst').toggle(s.method === 'catalyst');
-    $('#gw_summon_cls').toggle(s.method === 'class' && !outsider);
-    $('#gw_summon_extra').toggle(s.method === 'class' && outsider);
+    editor?.sync();
+    const method = $('#gw_method').val();
+    $('#gw_method_note').text(METHOD_NOTE[method]);
+    $('#gw_catalyst').toggle(method === 'catalyst');
+    $('#gw_summon_cls').toggle(method === 'class' && !outsider);
+    $('#gw_summon_extra').toggle(method === 'class' && outsider);
     $('#gw_outsider_row').toggle(s.warType === 'irregular' && ['master', 'servant'].includes(s.playerRole));
     $('#gw_size_row').toggle(standard);
     $('#gw_extra_row').toggle(standard);
@@ -252,6 +262,10 @@ async function onGenerate() {
     if (!c.chat.length || c.chat.at(-1)?.is_user) return toastr.warning('첫 인사가 표시된 채팅에서 시작하세요.');
     if (previous && !confirm('현재 채팅의 전쟁을 새로 시작할까요?')) return;
     const o = structuredClone(settings());
+    try {
+        const chosen = editor?.selected();
+        if (chosen) { o.bot = chosen; o.method = 'bot'; }
+    } catch (error) { return toastr.warning(error.message); }
     delete o.sealChoices;
     delete o.playerPictures;
     delete o.personas;
@@ -781,8 +795,10 @@ function mountUi() {
       <div id="gw_war_btns" class="gw-row">${button('gw_btn_undo', '직전 구간 되돌리기')}${button('gw_btn_recap', '전쟁 결산 카드')}${button('gw_btn_reset', '전쟁 삭제')}</div></div>`)}
     ${group('나', '새 전쟁에 누구로 참전할지', `
       ${row({ id: 'gw_prole', label: '내 역할', note: '마스터와 서번트는 페르소나 도우미에서 꾸밀 수 있습니다.', body: select('gw_prole', [['none', '미지정'], ['master', '마스터'], ['servant', '서번트'], ['supervisor', '감독관']]) })}
-      ${row({ id: 'gw_method', label: '파트너 소환', noteId: 'gw_method_note', attr: ' id="gw_summon"', body: select('gw_method', [['none', '촉매 없음 · 궁합'], ['class', '클래스 지정 · 궁합'], ['catalyst', '촉매 · 서번트 지정']]) +
-        select('gw_summon_cls', REGULAR.map(c => [c, className(c)]), '소환할 클래스') + select('gw_summon_extra', OUTSIDER.map(c => [c, className(c)]), '소환할 클래스') + select('gw_catalyst', [], '촉매 대상') })}`)}
+      ${row({ id: 'gw_method', label: '파트너 소환', noteId: 'gw_method_note', attr: ' id="gw_summon"', body: select('gw_method', [['none', '촉매 없음 · 궁합'], ['class', '클래스 지정 · 궁합'], ['catalyst', '촉매 · 서번트 지정'], ['bot','기존 봇 불러오기']]) +
+        select('gw_summon_cls', REGULAR.map(c => [c, className(c)]), '소환할 클래스') + select('gw_summon_extra', OUTSIDER.map(c => [c, className(c)]), '소환할 클래스') + select('gw_catalyst', [], '촉매 대상') })}
+      ${row({ id:'gw_bot_method', label:'파트너 마스터', attr:' id="gw_bot_method_row"', body: select('gw_bot_method', [['normal','기존 방식'],['bot','기존 봇 불러오기']]) })}
+      <div id="gw_bot" class="gw-opt gw-opt-wide" hidden></div>`)}
     ${group('전쟁 규칙', '몇 조가 어떻게 겨루는지', `
       ${row({ id: 'gw_wtype', label: '전쟁 유형', noteId: 'gw_wtype_note', body: select('gw_wtype', Object.entries(WAR_TYPES)) })}
       ${toggle('gw_outsider', '내가 이레귤러로 참전', '정규 일곱 조가 아닌 여덟 번째 참가자가 됩니다.', ' id="gw_outsider_row"')}
@@ -842,8 +858,10 @@ function mountUi() {
     $('#gw_theme').val(s.panelTheme).on('change', function () { setTheme(this.value); loadPanelStyle(s.panelTheme); save(); });
     $('#gw_ai').prop('checked', s.useAI).on('change', function () { s.useAI = this.checked; save(); });
     for (const [id,key] of [['gw_method','method'],['gw_summon_cls','summonClass'],['gw_summon_extra','summonExtra'],['gw_catalyst','catalyst']]) {
-        $('#' + id).val(s[key]).on('change', function () { s[key] = this.value; save(); togglePickRows(); });
+        $('#' + id).val(s[key]).on('change', function () { if (this.value !== 'bot') { s[key] = this.value; save(); } togglePickRows(); });
     }
+    editor = partnerEditor({ ctx, settings, servants:() => pack?.servants ?? [], chatKey, refresh:togglePickRows, isActiveCard, savedPersona });
+    $('#gw_bot_method').on('change', togglePickRows);
     // 저장된 고정 구성과 직접 선택 설정을 기존 형식 그대로 읽고 쓴다.
     $('#gw_mode').val(s.mode === 'fixed' ? s.preset : 'random').on('change', function () {
         const fixed = Object.hasOwn(PRESETS, this.value);
@@ -925,7 +943,7 @@ jQuery(async () => {
     syncRecapButton = watchRecapButton(() => isActiveCard() && !!getState()?.war?.ended, onRecap);
     watchChoices(() => { const st = isActiveCard() ? getState() : null; return st?.war && !st.war.ended ? st.pending.menu : null; });
     const { eventSource, eventTypes } = ctx();
-    eventSource.on(eventTypes.CHAT_CHANGED, async () => { syncPrompt(); renderRoster(); await ensureGreetingPanel(); });
+    eventSource.on(eventTypes.CHAT_CHANGED, async () => { editor?.reset(); togglePickRows(); syncPrompt(); renderRoster(); await ensureGreetingPanel(); });
     eventSource.on(eventTypes.MESSAGE_SENT, onMessageSent);
     eventSource.on(eventTypes.MESSAGE_RECEIVED, onMessageReceived);
     eventSource.on(eventTypes.MESSAGE_SWIPED, () => ensureGreetingPanel(true));

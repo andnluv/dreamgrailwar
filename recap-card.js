@@ -1,5 +1,6 @@
 // 전쟁 결산 카드 화면. 금빛 성배와 흑성배 상태창의 색과 구조를 그대로 쓴다.
 // 카드는 HTML 하나로 그린다. 게시판 코드는 그 HTML이고, 그림은 같은 HTML을 캔버스에 옮긴 것이다. 밖으로 보내는 것은 없다.
+import { safePicture } from './bot-source.js';
 import { buildRecap, hasSecrets, playerName, sawBlack, NO_NAME } from './recap.js';
 import { loadPanelStyle, ringSvg } from './display.js';
 import { sealSvg } from './seals.js';
@@ -44,7 +45,7 @@ export function cardHtml(r, pics = null) {
     const pic = (src, size, more) => `<img src="${esc(src)}" alt="" data-spare="${SHADE}"${more} style="display:block;flex:none;box-sizing:border-box;width:${size}px;height:${size}px;border:1px solid ${c.edge};background:${c.tile}">`;
     const face = (who, size, gone) => {
         if (!pics) return '';
-        const mine = who?.pic === 'player', src = mine ? pics.player : who?.pic && asset('portraits', who.pic);
+        const mine = who?.pic === 'player', src = mine ? pics.player : who?.pic === 'bot' ? pics.bot : who?.pic && asset('portraits', who.pic);
         return pic(src || SHADE, size, (gone && src ? ' data-gone' : '') + (mine ? ' data-y="10"' : '')); // 페르소나 그림은 세로로 길어 얼굴이 위쪽에 있다
     };
     const serif = (px, color, more = '') => `font:700 ${px}px/1.4 ${TITLE};color:${color};${more}`;
@@ -201,6 +202,7 @@ export function openRecap(st, byNo, { player = null } = {}) {
         <div class="gw-recap-body">
             <div class="gw-recap-form">
                 ${name == null ? '' : `<label class="gw-recap-name"><span>카드에 쓸 이름</span><input type="text" class="text_pole" data-k="name" maxlength="80" placeholder="${NO_NAME}"><small>이 카드에서만 바뀝니다. 전쟁 기록과 페르소나는 그대로입니다.</small></label>`}
+                ${st.bot ? check('bot', '저장 이미지에 파트너 이름과 초상화 표시', '게시판 코드에는 반영하지 않습니다.') : ''}
                 ${secrets ? check('open', '밝히지 못한 정체도 공개', '다른 진영의 진명과 마스터를 모두 보여 줍니다.') : ''}
                 ${black ? check('hide', '숨은 결말 가리기', '이 결말을 모르는 사람에게 카드를 보여 줄 때 켜세요.') : ''}
             </div>
@@ -223,7 +225,9 @@ export function openRecap(st, byNo, { player = null } = {}) {
         area.value = board.innerHTML = cardHtml(r);
         if (tab === 'code') $('go').disabled = false;
         try {
-            const blob = await cardImage(cardHtml(r, { player }));
+            const show = $('bot')?.checked;
+            const imageRecap = show ? buildRecap(st, byNo, { name:$('name')?.value ?? name, open:!!$('open')?.checked, hide:!!$('hide')?.checked, showBot:true }) : r;
+            const blob = await cardImage(cardHtml(imageRecap, { player, bot:show && safePicture(st.bot?.picture) }));
             if (id !== run || !dlg.isConnected) return;
             drop();
             img.src = url = URL.createObjectURL(blob);
@@ -253,7 +257,7 @@ export function openRecap(st, byNo, { player = null } = {}) {
         $('name').value = name;
         $('name').addEventListener('input', () => { $('go').disabled = true; clearTimeout(timer); timer = setTimeout(render, 300); });
     }
-    for (const k of ['open', 'hide']) $(k)?.addEventListener('change', render);
+    for (const k of ['open', 'hide', 'bot']) $(k)?.addEventListener('change', render);
     dlg.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
     $('go').addEventListener('click', go);
     $('close').addEventListener('click', () => dlg.close());

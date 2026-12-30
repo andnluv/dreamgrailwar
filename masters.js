@@ -162,7 +162,7 @@ function moralBucket(entry) {
 /** 띄어쓰기와 가운뎃점, 대소문자가 달라도 같은 이름으로 견줄 열쇠 */
 export const nameKey = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 /** 플레이어가 적은 이름이 이 원작 마스터인가. '토오사카린', '린 토오사카', 'Rin Tohsaka'도 같은 인물이다 */
-function isMaster(name, m) {
+export function isMaster(name, m) {
     const key = nameKey(name);
     return !!key && [m.ko, m.en].some(full => { const parts = full.split(' '); return [parts, [...parts].reverse(), [...parts.slice(1), parts[0]]].some(x => nameKey(x.join('')) === key); });
 }
@@ -212,7 +212,7 @@ export function assignMasters(roster, o = {}) {
     const rng = o.rng ?? Math.random;
     const names = new Set(o.names ?? []);
     // 플레이어와 이름이 같은 원작 마스터는 다른 진영에 나오지 않는다.
-    const used = new Set([...(o.reserved ?? []), ...Object.keys(MASTERS).filter(key => [...names].some(x => isMaster(x, MASTERS[key])))]);
+    const used = new Set([...(o.reserved ?? []), ...Object.keys(MASTERS).filter(key => [...(o.canonNames ?? names)].some(x => isMaster(x, MASTERS[key])))]);
     return roster.map(entry => {
         if (!entry) return null;
         if (o.policy !== 'npc-only') {

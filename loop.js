@@ -74,13 +74,13 @@ export const parseChoice = (text, free) => readChoice(text, free)?.id ?? null;
 const freeId = st => st.pending.menu.find(m => m.type === 'free')?.id;
 
 /** camps에 런타임 필드를 채워 전쟁 상태를 만든다. special은 전쟁 유형과 중립 룰러 { warType, rulerEntry }, black은 시험용이다 */
-export function initWar({ camps, player, byNo, persona = null, rng = Math.random, rosterMode = 'random', classTendency = true, ...special }) {
+export function initWar({ camps, player, byNo, persona = null, bot = null, rng = Math.random, rosterMode = 'random', classTendency = true, ...special }) {
     const out = camps.map(c => {
         const entry = byNo.get(c.servantNo) ?? { cls: c.cls, rarity: 3, tags: [], align: [null, null] };
-        const usePersona = c.servantPlayer && persona?.type === 'servant';
-        const cc = E.initCamp(c, entry, rng, usePersona ? { personaServant: E.personaToServant(persona) } : {});
-        if (usePersona && persona.align) cc.align = persona.align;
-        cc.weaknessList = usePersona ? (persona.weaknesses ?? []).filter(Boolean) : weaknessFor(entry).map(w => w.t);
+        const sheet = c.servantPlayer && persona?.type === 'servant' ? persona : entry.botId && bot?.id === entry.botId ? bot.profile : null;
+        const cc = E.initCamp(c, entry, rng, sheet ? { personaServant: E.personaToServant(sheet) } : {});
+        if (sheet?.align) cc.align = sheet.align;
+        cc.weaknessList = sheet ? (sheet.weaknesses ?? []).filter(Boolean) : weaknessFor(entry).map(w => w.t);
         if (c.master?.kind === 'player' && persona?.type === 'master') {
             cc.master.name = persona.name || null;
             cc.master.circuits = persona.circuits || 'C';
@@ -89,6 +89,7 @@ export function initWar({ camps, player, byNo, persona = null, rng = Math.random
     });
     const st = E.newWarState(out, { player, rosterMode, classTendency });
     st.persona = persona;
+    if (bot) st.bot = structuredClone(bot);
     initSpecial(st, special, rng);
     E.markClasses(st);
     E.startWar(st, rng);
@@ -114,18 +115,20 @@ export function handleSend(st, text, byNo, rng = Math.random, direct = null) {
     const n = /^\d{3,}번?$/.test(halfWidth(String(text ?? '').trim())) ? Infinity : choice && !(said && choice.rest && declined(choice.rest, said.type)) ? choice.id : null;
     if (n == null) {
         const numeric = /^[\[(]?\s*\d{1,2}(?!\d)/.test(halfWidth(String(text ?? '').trim()));
-        // 첫 물음에는 번호 없이 답했을 수 있으므로 문구만 바꾼다. 번호와 효과는 그대로다.
-        for (const m of st.pending.menu) if (m.topic === 'wish') m.desc = '파트너와 이야기를 더 나눈다';
+        // 기존 인연의 계약 질문은 자유 대화 후에도 같은 선택지로 남긴다.
+        if (st.bot) st.botDetail = true;
+        for (const m of st.pending.menu) if (m.topic === 'wish' && !st.bot?.keep) m.desc = '파트너와 이야기를 더 나눈다';
         st.resultPrompt = note(['[자유 입력] 플레이어가 선택지 대신 자유롭게 행동·대화한다. 시간은 흐르지 않았고 판정은 없다. 전투·정보 공개·생사 같은 확정되지 않은 결과를 만들지 말 것. 판정이 필요한 행동은 시작하기 직전에서 멈춘다.', ...together(st, byNo), ...sceneLines(st, byNo)].join('\n'));
         st.lastPanel = buildPanel(st, byNo, null);
         return { handled: true, free: true, ...(numeric && { notice: '번호 선택이 아니라 대화로 처리했습니다. 행동을 고르려면 번호를 맨 앞에 적으세요.' }) };
     }
     const when = { day: st.war.day, phase: st.war.phase };
-    const snap = JSON.stringify({ ...st, entries: undefined, prevSnap: undefined, resultPrompt: undefined, lastPanel: undefined });
+    const snap = JSON.stringify({ ...st, bot: undefined, entries: undefined, prevSnap: undefined, resultPrompt: undefined, lastPanel: undefined });
     const alive = [...st.camps, st.ruler].filter(c => c?.alive).map(c => c.id);
     const res = E.takeTurn(st, direct?.action ?? n, rng);
     if (!res.ok) return { handled: true, retry: true, error: res.error };
     st.prevSnap = snap;
+    if (st.bot) st.botDetail = res.action?.type === 'talk';
     st.direct = direct;
     res.fallen = alive.filter(id => !E.campById(st, id).alive);
     if (direct) res.direct = direct;
@@ -142,6 +145,7 @@ export function undoTurn(st, byNo) {
     try {
         const prev = JSON.parse(st.prevSnap);
         if (!prev.war || !prev.camps.length || !prev.pending.menu) return null;
+        if (st.bot) prev.bot = st.bot;
         upgrade(prev, byNo);
         if (!prev.entries && st.entries) prev.entries = st.entries;
         prev.resultPrompt = note('[되돌림] 직전 구간이 취소되었다. 같은 시점에서 선택을 다시 기다린다. 장면만 유지한다.');
@@ -222,6 +226,7 @@ export async function processInput(st, text, byNo, generate, rng = Math.random) 
                 '지금 고를 수 있는 행동과 맞지 않아 대화로 이어 갑니다. 시간은 흐르지 않았습니다.');
         const talk = !decision.ask && decision.source !== 'stopped';
         hold(st, error);
+        if (talk && st.bot) st.botDetail = true;
         if (talk) st.resultPrompt = note(['[자유 입력] 플레이어가 적은 행동에 맞는 판정이 없다. 시간은 흐르지 않았다. 말과 가벼운 행동에는 장면 안에서 답하고, 정보 공개나 휴전 같은 새 결과는 만들지 않는다.', ...together(st, byNo), ...sceneLines(st, byNo)].join('\n'));
         return { handled:true, error, stopped: decision.source === 'stopped' };
     }

@@ -1,0 +1,386 @@
+// 전쟁 탭 안의 파트너 편집기. 이 창에서는 실리태번의 페르소나 저장 API를 호출하지 않는다.
+import { listBots, readBot, linkedLore, personOptions, personSource, loreOptions, formKey, extract, thumbnail, identityLabels, plain } from './bot-source.js';
+import { normalizedPartner, conversionData, blankProfile, matches, convert, snapshotPartner, partnerPrompt } from './partner.js';
+import { STATS, recommendedStats } from './persona.js';
+import { partnerClasses } from './special.js';
+import { ko, validateServantPersona } from './engine.js';
+import { rosterNP } from './roster.js';
+import { KEYWORDS } from './summon.js';
+
+const esc = v => String(v ?? '').replace(/[&<>"]/g, x => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[x]));
+const btn = (act,label) => `<button type="button" class="menu_button" data-act="${act}">${label}</button>`;
+const opts = (items,v) => items.map(x => {
+    const [k,l] = Array.isArray(x) ? x : [x,x];
+    return `<option value="${esc(k)}"${String(v)===String(k)?' selected':''}>${esc(l)}</option>`;
+}).join('');
+const field = (key,label,v,list=null) => `<label>${label}${list ? `<select class="text_pole" data-b="${key}">${opts(list,v)}</select>` :
+    `<input type="text" class="text_pole" data-b="${key}" value="${esc(v)}">`}</label>`;
+const area = (k,label,v) => `<label>${label}<textarea rows="2" class="text_pole" data-b="${k}">${esc(v)}</textarea></label>`;
+const img = src => src ? `<img alt="" loading="lazy" src="${esc(src)}">` : '<i aria-hidden="true">◇</i>';
+const ranks = ['E','D','C','B','A','EX'];
+const story = type => type === 'master' ?
+    { family:'가문', magecraft:'마술 계통', style:'예장과 전투 방식', reason:'소속과 참전 이유' } :
+    { npDesc:'보구 효과', chant:'진명 해방 대사', style:'전투 방식', wish:'성배에 거는 소원' };
+
+export function partnerEditor({ctx, settings, servants, chatKey, refresh, isActiveCard, savedPersona}) {
+    const el = document.getElementById('gw_bot');
+    const method = document.getElementById('gw_method'), other = document.getElementById('gw_bot_method');
+    const q = s => el.querySelector(s), all = s => [...el.querySelectorAll(s)];
+    const val = k => q('[data-b="'+k+'"]')?.value.trim() ?? '';
+    const role = () => settings().playerRole;
+    const playerName = () => savedPersona(role())?.name || ctx().name1 || '플레이어';
+    const type = () => role() === 'master' ? 'servant' : 'master';
+    const active = () => role() === 'master' ? method.value === 'bot' : role() === 'servant' && other.value === 'bot';
+    const signature = () => [chatKey(ctx()),role(),savedPersona(role())?.name,ctx().name1].join('|');
+    let pendingLines=[], allowed='', candidates=[], aliases=[], review=[], supplements=[], savedContext;
+    let stamp='', generation=0, source, draft, saved, undo, listing=[], lore=[], people=[], who='', note='', editing=false;
+    const alert = message => { const n=q('[role=status]'); if(n) n.textContent=message; };
+    const valid = id => id === generation && signature() === stamp && active();
+    function clear() {
+        generation++; pendingLines=[]; candidates=[]; aliases=[]; review=[]; supplements=[]; savedContext=source=draft=saved=undo=null; listing=[]; lore=[]; people=[]; who=note=''; editing=false; el.replaceChildren();
+    }
+    function reset() {
+        clear(); stamp=''; method.value=settings().method; other.value='normal';
+    }
+    function sync() {
+        document.getElementById('gw_bot_method_row').hidden=role()!=='servant';
+        if (stamp!==signature()) { clear(); stamp=signature(); }
+        el.hidden=!active();
+        if (el.hidden) { if (el.childElementCount) clear(); return; }
+        const next=partnerClasses(settings()).join();
+        if (next!==allowed && type()==='servant' && draft && (q('.gw-bot-preview') || !editing)) {
+            if (editing) draft=read();
+            draft.profile.cls=partnerClasses(settings())[0];
+            undo=null;
+            note='전쟁 유형이 바뀌었습니다. 새 클래스와 능력치를 확인하고 다시 확정하세요.';
+            saved=null; edit();
+        }
+        allowed=next;
+        if (!el.childElementCount) browse();
+    }
+    function selected() {
+        if (!active()) return null;
+        if (!saved || editing || stamp!==signature()) throw Error('기존 봇 설정을 검토한 뒤 파트너 확정을 눌러 주세요.');
+        return structuredClone(saved);
+    }
+    function browse() {
+        generation++; editing=true;
+        el.innerHTML=`<div class="gw-bot-stack"><b>파트너로 불러올 캐릭터</b>
+            <input type="search" data-b="search" class="text_pole" placeholder="이름 검색" aria-label="캐릭터 이름 검색">
+            <div class="gw-bot-list"></div><small role="status"></small>
+            <div class="gw-p-line">${saved ? btn('cancel','변경 취소') : ''}${btn('clear','선택 해제')}</div></div>`;
+        search();
+    }
+    function search() {
+        listing = listBots(ctx(), val('search'));
+        q('.gw-bot-list').innerHTML=listing.map((x,i) => `<button type="button" data-choose="${i}" class="gw-bot-id">${img(x.thumbnail)}<span>${esc(x.name)}<small>${esc(x.avatar)}</small></span></button>`).join('') || '<small>조건에 맞는 캐릭터가 없습니다.</small>';
+        alert(listing.length+'명 · 이름이 같으면 그림과 파일명으로 구분하세요.');
+    }
+    async function choose(x) {
+        if (!isActiveCard()) return alert('꿈의 성배전쟁 채팅에서 선택해 주세요.');
+        const id=++generation;
+        alert('카드를 읽고 있습니다.');
+        try {
+            const [s,picture]=await Promise.all([readBot(ctx(),x.avatar),thumbnail(x.thumbnail)]);
+            if (!valid(id)) return;
+            source=s; candidates=personOptions(s); lore=[]; undo=null;
+            who=candidates[0]?.name || s.name;
+            draft={ picture, keep:false, relation:'', identity:{}, same:[], profile:blankProfile(type(),who,partnerClasses(settings())[0]) };
+            if (candidates.length>1) return pickPerson();
+            loadFields(candidates[0]);
+        } catch { if (valid(id)) alert('카드를 읽지 못했습니다. 목록에서 다시 선택해 주세요.'); }
+    }
+    function pickPerson(back=false) {
+        generation++;
+        candidates=personOptions(source);
+        el.innerHTML=`<div class="gw-bot-stack"><b>파트너로 참여할 한 사람을 선택하세요</b>
+            <small>같은 이름도 출처와 내용을 확인하세요. 새로 작성하면 현재 편집 중인 설정이 바뀝니다.</small>
+            ${source.book || source.embedded.length ? btn('find','연결 로어북에서도 인물 찾기') : ''}
+            <small role="status"></small>
+            ${field('filter','이름·별칭 검색','')}${field('person','인물과 출처','',[])}
+            <small class="gw-person-evidence"></small>
+            ${field('custom','목록에 없으면 이름 직접 입력','')}
+            <div class="gw-p-line">${btn('person','이 인물로 작성')}${back ? btn('back','편집으로 돌아가기') : ''}${btn('browse','다시 선택')}</div></div>`;
+        showPeople();
+    }
+    function showPeople() {
+        const query=formKey(val('filter'));
+        const list=candidates.flatMap((p,i)=>[p.name,...p.aliases].some(n=>formKey(n).includes(query))
+            ? [[String(i),p.name+' · '+p.origin+' #'+(i+1)]] : []);
+        q('[data-b=person]').innerHTML=opts(list,val('person'));
+        alert(list.length+'명 · 이 목록은 모델로 전송되지 않습니다.');
+        evidence();
+    }
+    function evidence() {
+        const p=candidates[val('person')];
+        q('.gw-person-evidence').textContent=p ? [
+            p.aliases.length ? '다른 표기 · '+p.aliases.join(', ') : '',
+            p.rows.join('\n').slice(0,220) || '이름만 확인했습니다. 특징은 직접 작성해 주세요.'
+        ].filter(Boolean).join('\n') : '일치하는 후보가 없습니다. 직접 이름을 입력할 수 있습니다.';
+    }
+    async function scan() {
+        const id=++generation;
+        alert('선택한 카드의 연결 로어북을 확인하고 있습니다.');
+        try {
+            const missing=[], books=await linkedLore(ctx(),source,missing);
+            if (!valid(id)) return;
+            candidates=personOptions(source,books);
+            showPeople();
+            if (missing.length) alert('후보 '+candidates.length+'명 · 읽지 못한 연결 로어북 '+missing.length+'개');
+        } catch { if(valid(id)) alert('연결 로어북을 읽지 못했습니다. 카드에서 선택하거나 직접 작성하세요.'); }
+    }
+    function loadFields(person,custom=false) {
+        const user=playerName();
+        review=[];
+        aliases=person?.aliases ?? [];
+        const selected=person ? personSource(source,candidates,person) : {...source,custom};
+        supplements=selected.supplements ?? [];
+        people=candidates.map(p=>p.name);
+        const {relation,...core}=extract(selected,who,user,[],people,review);
+        draft={ ...draft, identity:core, relation, approvedLines:[], keep:false, profile:blankProfile(type(),who,partnerClasses(settings())[0]), same:[] };
+        undo=null; note=!person && who!==source.name ? '직접 입력한 인물입니다. 원본 특징을 확인해 작성하세요.' : ''; edit();
+    }
+    const header = p => `<div class="gw-bot-id">${img(draft.picture)}<span>${esc(p.name)}<small>${p.type==='master'?'계약 마스터':'계약 서번트 · '+ko(p.cls)} · ${draft.keep?'기존 관계 유지':'초면'}${draft.picture?'':' · 초상화 없음'}</small></span></div>`;
+    function summary() {
+        editing=false; generation++;
+        el.innerHTML=`<div class="gw-bot-stack">${header(saved.profile)}<div class="gw-p-line">${btn('edit','설정 확인·수정')}${btn('browse','변경')}${btn('clear','해제')}</div><small>로스터를 생성하면 이 채팅의 전쟁에 저장됩니다.</small></div>`;
+    }
+    function edit() {
+        generation++; editing=true;
+        const p=draft.profile, m=p.type==='master', np=p.nps?.[0], classes=partnerClasses(settings());
+        el.innerHTML=`<div class="gw-bot-stack">
+          ${header(p)}
+          <div class="gw-p-line">${btn('browse','다른 봇') + btn('pick','인물 구분') + btn('clear','해제')}</div>
+          <b>원본 설정 검토</b>
+          ${aliases.length ? '<small>다른 이름 · '+esc(aliases.join(', '))+'</small>' : ''}
+          <small>선택한 인물만 남기세요. 다른 인물, 첫 장면, 운영 지시와 초면에 어울리지 않는 호칭은 지워 주세요. 긴 자료는 아래 미리보기에서 분량을 확인하세요.</small>
+          ${additionalFields()}
+          ${review.length ? '<details><summary>자동 반영에서 제외한 문장 '+review.length+'개</summary><small>아래 목록 자체는 전송하거나 저장하지 않습니다. 인물·화자·배경을 확인해 필요한 문장만 옮기세요. 다른 인물의 설명으로 감지되면 옮긴 문장도 따로 체크해야 합니다.</small><small>'+esc(review.join('\n'))+'</small></details>' : ''}
+          ${field('name',m?'이름':'진명',p.name)}
+          ${field('keep','플레이어와의 관계',draft.keep?'yes':'no',[['no','초면으로 시작'],['yes','기존 관계 유지']])}
+          <details class="gw-bot-prior" hidden><summary>초면에서 분리한 기존 인연</summary><small>아래 문장은 초면으로 전송·저장하지 않습니다. 관계를 유지하려면 위에서 ‘기존 관계 유지’를 선택하세요.</small><pre></pre></details>
+          <div class="gw-bot-subjects" hidden></div>
+          <small class="gw-bot-filter" aria-live="polite"></small>
+          <div class="gw-bot-rel" ${draft.keep?'':'hidden'}>${area('relation','기존 관계·호칭·거리감',draft.relation)}</div>
+          <details open><summary>성격과 말투 · 원본에서 추출</summary>
+            ${Object.entries(identityLabels).map(([k,l]) => area('i_'+k,l,draft.identity[k])).join('')}
+          </details>
+          ${source.book || source.embedded.length ? `<details><summary>연결 로어북</summary><small>이 인물에게 관련된 내용만 골라 추가하세요.</small>${btn('lore','항목 보기')}<div class="gw-bot-lore-list"></div></details>`:''}
+          <b>성배전쟁 설정</b><small>직접 작성하거나 검토한 설정을 현재 연결된 모델에 보내 초안을 받습니다. 전송 전 아래에서 선택한 인물의 설정과 말투가 남았는지 확인하고 사적인 정보는 지워 주세요.</small>
+          <details class="gw-bot-transfer"><summary>AI 변환에 보낼 설정 확인</summary><small>아래 인물 자료와 전쟁용 작성 지침을 보냅니다. 그림과 후보 목록은 포함하지 않습니다.</small><dl></dl><details><summary>전송 자료 원문</summary><pre></pre></details></details>
+          <div class="gw-p-line">${btn('ai',undo?'AI 재생성':'AI 자동 변환')}${undo?btn('undo','변환 전 복원'):''}</div>
+          <small role="status">${esc(note)}</small>
+          <div class="gw-bot-grid">${field('gender','성별',p.gender)}${field('order','성향',p.align[0],[['Lawful','질서'],['Neutral','중립'],['Chaotic','혼돈']])}${field('moral','가치관',p.align[1],[['Good','선'],['Balanced','중립'],['Evil','악']])}</div>
+          <div>기질 · 최대 3개</div><div class="gw-p-keys">${KEYWORDS.map(k => `<label><input type="checkbox" data-key value="${k}" ${p.keywords.includes(k)?'checked':''}>${k}</label>`).join('')}</div>
+          ${m ? field('circuits','마술 회로',p.circuits,ranks)+field('specialty','특기',p.specialty)+area('wish','성배에 거는 소원',p.wish) :
+          `${field('cls','클래스',p.cls,classes.map(k=>[k,ko(k)]))}
+          <div class="gw-bot-grid">${STATS.map(([k,l])=>field(k,l,p.stats[k],ranks.map((r,i)=>[i+1,r]))).join('')}</div>
+          <div class="gw-p-line">${btn('stats','추천 능력치')}<small class="gw-bot-cost"></small></div>
+          ${field('np','보구명',np.name)}
+          <div class="gw-bot-grid">${field('rank','보구 랭크',np.rank,ranks)}${field('range','종류',np.range,[['person','대인'],['army','대군'],['fortress','대성'],['nation','대국'],['world','대계']])}</div>
+          ${area('weak','약점 · 한 줄에 하나',p.weaknesses.join('\n'))}
+          <details><summary>스킬 · 최대 3개</summary>${[0,1,2].map(i=>`<div class="gw-bot-grid">${field('sn'+i,'스킬 '+(i+1),p.skills[i]?.name)}${field('sr'+i,'등급',p.skills[i]?.rank || 'C',ranks)}</div>${area('se'+i,'효과',p.skills[i]?.effect)}`).join('')}</details>`}
+          ${Object.entries(story(p.type)).map(([k,l])=>area('s_'+k,l,p.story?.[k])).join('')}
+          <div class="gw-bot-dupes"></div>
+          <label><input type="checkbox" data-b="alwaysFull" ${draft.alwaysFull?'checked':''}> 일반 진행에서도 상세 설정 전부 전달</label>
+          <small>말투와 판단 기준, 유지한 관계는 매번 전달합니다. 나머지 긴 항목도 전부 보내면 매 턴 입력 분량이 늘어납니다.</small>
+          <details class="gw-bot-preview"><summary>GM에게 전달할 내용 미리보기</summary><small></small><pre></pre></details>
+          <div class="gw-p-line">${btn('confirm','파트너 확정')}${saved ? btn('cancel','변경 취소'):''}</div><small class="gw-bot-error" aria-live="polite"></small></div>`;
+        pendingLines=[];
+        duplicates(); cost(); preview(draft.approvedLines??[]);
+    }
+    function duplicates() {
+        const options=matches([who,val('name'),...aliases],servants());
+        q('.gw-bot-dupes').innerHTML=options.length ? '<b>이름이 같은 원작 후보</b><small>같은 인물로 체크한 경우에만 다른 진영에서 제외합니다.</small>'+
+            options.map(([k,l])=>`<label><input type="checkbox" data-same value="${esc(k)}" ${draft.same.includes(k)?'checked':''}>${esc(l)}</label>`).join('') : '';
+    }
+    function read() {
+        const p={ type:type(), name:val('name'), gender:val('gender'), align:[val('order'), val('moral')], keywords:all('[data-key]:checked').map(n=>n.value),
+            story:Object.fromEntries(Object.keys(story(type())).map(k=>[k,val('s_'+k)])) };
+        if (p.type==='master') Object.assign(p,{circuits:val('circuits'),specialty:val('specialty'),wish:val('wish')});
+        else Object.assign(p,{cls:val('cls'),stats:Object.fromEntries(STATS.map(([k])=>[k,+val(k)])),
+            nps:[{name:val('np'),rank:val('rank'),range:val('range')}],
+            skills:[0,1,2].map(i=>({name:val('sn'+i),rank:val('sr'+i),effect:val('se'+i)})).filter(x=>x.name || x.effect),
+            weaknesses:val('weak').split('\n').map(x=>x.trim()).filter(Boolean) });
+        return { profile:p, playerName:playerName(), aliases, alwaysFull:q('[data-b="alwaysFull"]').checked,
+            approvedLines:all('[data-subject]:checked').map(n=>pendingLines[n.dataset.subject]),
+            identity:Object.fromEntries(Object.keys(identityLabels).map(k=>[k,val('i_'+k)])),
+            picture:draft.picture, keep:val('keep')==='yes', relation:val('relation'), same:all('[data-same]:checked').map(n=>n.value) };
+    }
+    function cost() {
+        if (!q('.gw-bot-cost')) return;
+        const v=validateServantPersona(read().profile);
+        q('.gw-bot-cost').textContent='능력치 점수 '+v.total+' / '+v.budget;
+    }
+    function renderTransfer(box,data) {
+        const {source,relationship,reference:p}=data;
+        const row=(label,value)=>value ? '<dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd>' : '';
+        const labels={Lawful:'질서',Neutral:'중립',Chaotic:'혼돈',Good:'선',Balanced:'중립',Evil:'악'};
+        const core=Object.entries(identityLabels).map(([k,l])=>row(l,source[k])).join('');
+        const roleData=p.type==='master' ?
+            row('마술 회로',p.circuits)+row('특기',p.specialty)+row('소원',p.wish) :
+            row('클래스',ko(p.cls))+row('능력치',STATS.map(([k,l])=>l+' '+ranks[p.stats[k]-1]).join(' · '))+
+            row('보구',rosterNP(p.nps[0]))+row('스킬',p.skills.map(x=>x.name+' '+x.rank+' · '+x.effect).join('\n'))+
+            row('약점',p.weaknesses.join('\n'));
+        const extra=Object.entries(story(p.type)).map(([k,l])=>row(l,p.story[k])).join('');
+        box.querySelector('dl').innerHTML=row(p.type==='master'?'마스터':'서번트',p.name)+core+row('기존 관계',relationship)+
+            row('성별',p.gender)+row('성향',p.align.map(x=>labels[x]).join(' · '))+row('기질',p.keywords.join(' · '))+roleData+extra;
+        box.querySelector('pre').textContent=JSON.stringify(data,null,2);
+    }
+    function preview(restored) {
+        const box=q('.gw-bot-preview'), transfer=q('.gw-bot-transfer');
+        if (!box || !transfer) return;
+        const current=read(), pending=new Set(), excluded=new Set();
+        if (restored) current.approvedLines=restored;
+        const d=normalizedPartner(current,{pending,excluded});
+        if (!current.keep && current.relation) {
+            for (const line of plain(current.relation).split('\n')) if (line) excluded.add(line);
+        }
+        const prior=q('.gw-bot-prior');
+        prior.hidden=current.keep || !excluded.size;
+        prior.querySelector('pre').textContent=[...excluded].join('\n');
+        // 체크한 문장이 바뀌거나 사라지면 해당 승인도 폐기한다.
+        const rows=[...pending], panel=q('.gw-bot-subjects');
+        if (rows.length!==pendingLines.length || rows.some((line,i)=>line!==pendingLines[i])) {
+            pendingLines=rows;
+            panel.hidden=!rows.length;
+            panel.innerHTML=rows.length ? '<b>다른 인물의 설명인지 확인해 주세요</b><small>선택한 파트너의 설정으로 확인한 문장만 체크하세요. 체크하지 않은 문장은 전송·저장하지 않습니다.</small>'+
+                rows.map((line,i)=>`<label><input type="checkbox" data-subject="${i}" ${current.approvedLines.includes(line)?'checked':''}>${esc(line)}</label>`).join('') : '';
+        }
+        const hidden=Object.keys(identityLabels).some(k=>current.identity[k] !== (d.identity[k] || '')) ||
+            JSON.stringify(current.profile)!==JSON.stringify(d.profile) || (current.keep && current.relation!==d.relation);
+        q('.gw-bot-filter').textContent=hidden ? (current.keep ? '' : '초면에서는 기존 인연을 제외하고 상대에 따른 말투와 행동은 유지합니다. ')+
+            '정제 후 전송·저장할 내용은 아래 미리보기에서 확인하세요.' : '';
+        if (transfer.open) renderTransfer(transfer,conversionData(current));
+        if (!box.open) return;
+        const skipped=[], full=partnerPrompt(d,true,true), brief=partnerPrompt(d,false,true,skipped);
+        box.querySelector('small').textContent='불러온 자료 '+source.fields.join('').length+'자 · 소환·대화·결말 '+full.length+'자 · 일반 '+brief.length+'자';
+        const row=d.profile.type==='servant' ? '[로스터] '+ko(d.profile.cls)+' / '+rosterNP(d.profile.nps[0])+'\n\n' : '';
+        box.querySelector('pre').textContent=row+(brief===full ? full : '[일반 진행]\n'+brief+'\n\n[일반 진행에서 줄이거나 생략한 원문]\n'+skipped.join('\n\n')+'\n\n[소환·대화·결말]\n'+full);
+    }
+    async function runAI() {
+        const before=read(), id=++generation;
+        if (!before.profile.name || !Object.values(before.identity).some(Boolean)) return alert('대상 이름과 인물 자료를 확인해 주세요.');
+        const controls=all('input,textarea,select,button').filter(n=>!['clear','browse'].includes(n.dataset.act));
+        controls.forEach(n=>n.disabled=true);
+        alert('검토한 자료를 바탕으로 작성 중입니다.');
+        try {
+            const {next,notes}=await convert(before,settings(),ctx());
+            if (!valid(id)) return;
+            undo=before; draft=next; note=['초안을 검토한 뒤 확정하세요.',...notes].join(' · '); edit();
+            q('[role=status]').scrollIntoView({block:'center'});
+        } catch { if(valid(id)) alert('변환하지 못했습니다. 입력은 그대로입니다. 자료와 모델 연결을 확인하거나 직접 작성하세요.'); }
+        finally { controls.forEach(n=>n.disabled=false); }
+    }
+    function additionalFields() {
+        if (!supplements.length) return '';
+        return `<details class="gw-bot-extra"><summary>보충할 카드 설정 · ${supplements.length}개</summary>
+          <small>선택한 인물에게 해당하는 내용만 확인해 추가하세요. 체크하지 않은 내용은 모델로 보내거나 저장하지 않습니다.</small>
+          <div class="gw-bot-lore">${supplements.map((x,i)=>`<label><input type="checkbox" data-supplement="${i}">${esc(x.label)} · ${x.named?'같은 인물로 확인':'이 인물에 적용'}\n${esc(x.text)}</label>`).join('')}</div>
+          ${btn('supplement','확인한 설정 추가')}</details>`;
+    }
+    function appendSections(items) {
+        const before=read();
+        const player=before.playerName;
+        const additions=[];
+        for (const item of items) {
+            const scoped={fields:[item.text,'',''],scoped:true,supplement:true,aliases,others:item.others};
+            additions.push(extract(scoped,who,player,[],people,review));
+        }
+        const merge=(key,current)=>[...new Set([current,...additions.map(a=>a[key])].flatMap(v=>v.split('\n')).filter(Boolean))].join('\n');
+        for (const key of Object.keys(identityLabels)) before.identity[key]=merge(key,before.identity[key]);
+        before.relation=merge('relation',before.relation);
+        draft=before;
+        note=additions.some(a=>Object.values(a).some(Boolean)) ? '확인한 설정을 추가했습니다. 내용과 관계를 확인하세요.' : '적용할 수 있는 문장이 없습니다. 제외한 문장을 확인하세요.';
+        edit();
+    }
+    function addLore() {
+        const picked=all('[data-lore]:checked').map(n=>lore[n.dataset.lore]);
+        const error=q('.gw-lore-feedback');
+        if (!picked.length) { error.textContent='추가할 항목을 선택하세요.'; return; }
+        if (picked.some(x=>x.named) && !q('[data-confirm-lore]')?.checked) {
+            error.textContent='이름과 출처를 확인하고 같은 인물인 경우에만 체크하세요.';
+            return;
+        }
+        appendSections(picked);
+    }
+    async function showLore() {
+        const id=++generation, box=q('.gw-bot-lore-list');
+        box.textContent='읽는 중입니다.';
+        try {
+            const missing=[], rows=await linkedLore(ctx(),source,missing);
+            if (!valid(id)) return;
+            lore=loreOptions(rows,who,aliases);
+            const named=lore.some(x=>x.named);
+            box.innerHTML=lore.length ? `<div class="gw-bot-lore">${lore.map((x,i)=>`<label><input type="${x.named?'radio':'checkbox'}" ${x.named?'name="gw-bot-section"':''} data-lore="${i}">${esc(x.label)}\n${esc(x.text)}</label>`).join('')}</div>
+                ${named?`<label><input type="checkbox" data-confirm-lore>고른 인물 구역이 ${esc(who)}와 같은 사람임을 확인했습니다.</label><small>이름이 붙은 구역은 한 번에 하나씩 추가할 수 있습니다.</small>`:''}
+                ${btn('append','선택한 내용 추가')}<small class="gw-lore-feedback" aria-live="polite"></small>` : '이 인물에게 추가할 항목이 없습니다.';
+            if (missing.length) box.prepend('읽지 못한 연결 로어북 '+missing.length+'개 · ');
+        } catch { if (valid(id)) box.textContent='연결 로어북을 읽지 못했습니다.'; }
+    }
+    el.addEventListener('error',e=>{ if(e.target.tagName==='IMG') e.target.replaceWith(Object.assign(document.createElement('i'),{textContent:'◇'})); },true);
+    el.addEventListener('toggle',e=>{ if(e.target.matches('.gw-bot-preview,.gw-bot-transfer')) preview(); },true);
+    el.addEventListener('input',e=>{
+        if (e.target.closest('.gw-bot-lore-list') && q('.gw-lore-feedback')) q('.gw-lore-feedback').textContent='';
+        if (e.target.hasAttribute('data-lore') && q('[data-confirm-lore]')) q('[data-confirm-lore]').checked=false;
+        if (e.target.dataset.b==='filter') return showPeople();
+        if (e.target.dataset.b==='person') return evidence();
+        if (e.target.dataset.b==='search') { generation++; return search(); }
+        if (!q('.gw-bot-preview')) return;
+        if (e.target.dataset.b==='name') {
+            for (const n of all('[data-subject]')) n.checked=false;
+            duplicates();
+        }
+        q('.gw-bot-rel').hidden=val('keep')!=='yes';
+        const label=q('.gw-bot-id small');
+        if (label) label.textContent=(type()==='master'?'계약 마스터':'계약 서번트 · '+ko(val('cls')))+' · '+(val('keep')==='yes'?'기존 관계 유지':'초면')+(draft.picture?'':' · 초상화 없음');
+        cost(); preview();
+    });
+    el.addEventListener('click',e=>{
+        const target=e.target.closest('button');
+        if (!target) return;
+        if (stamp!==signature()) { reset(); refresh(); return; }
+        if (target.dataset.choose!=null) return void choose(listing[target.dataset.choose]);
+        switch (target.dataset.act) {
+            case 'browse': browse(); break;
+            case 'clear': reset(); refresh(); break;
+            case 'cancel': draft=structuredClone(saved); ({source,who,people,aliases,review,supplements}=savedContext); review=[...review]; undo=null; summary(); break;
+            case 'edit':
+                // 전쟁 시작 전 다시 편집하면 초면에서 제외한 원문도 되돌릴 수 있다.
+                draft=structuredClone(savedContext.editor);
+                note=''; edit(); break;
+            case 'pick': draft=read(); pickPerson(true); break;
+            case 'back': edit(); break;
+            case 'find': void scan(); break;
+            case 'person': {
+                const typed=plain(val('custom'));
+                if (val('custom') && !typed) return alert('직접 입력한 이름을 확인하세요.');
+                const matchesName=candidates.filter(p=>[p.name,...p.aliases].some(n=>formKey(n)===formKey(typed)));
+                if (typed && matchesName.length>1) return alert('같은 이름이 여러 명입니다. 직접 입력을 비우고 위 목록에서 선택하세요.');
+                const choice=typed ? matchesName[0] : candidates[val('person')];
+                if (!choice && !typed) return alert('인물을 선택하거나 이름을 입력하세요.');
+                who=choice?.name || typed; loadFields(choice,!!typed && !choice); break;
+            }
+            case 'stats': draft=read(); draft.profile.stats=recommendedStats(draft.profile.cls); edit(); break;
+            case 'lore': void showLore(); break;
+            case 'append': addLore(); break;
+            case 'supplement': {
+                const items=all('[data-supplement]:checked').map(n=>supplements[n.dataset.supplement]);
+                if (items.length) appendSections(items);
+                else alert('추가할 설정을 먼저 체크하세요.');
+                break;
+            }
+            case 'ai': void runAI(); break;
+            case 'undo': draft=undo; undo=null; note='변환 전 입력을 복원했습니다.'; edit(); break;
+            case 'confirm':
+                try {
+                    const editor=read();
+                    saved=snapshotPartner(editor,settings());
+                    savedContext={source,who,people,aliases,supplements,editor,review:[...review]};
+                    draft=structuredClone(saved); undo=null; summary(); el.scrollIntoView({block:'nearest'});
+                } catch (err) { q('.gw-bot-error').textContent=err.message; }
+                break;
+        }
+    });
+    return {sync,reset,selected};
+}

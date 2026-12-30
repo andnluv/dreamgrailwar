@@ -577,3 +577,36 @@ html:not([data-gw-me]) :is(.gw-profile,.custom-gw-profile) > :is(.gw-face-me,.cu
     :is(.gw-panel,.custom-gw-panel) :is(.gw-row7,.custom-gw-row7,.gw-row8,.custom-gw-row8) :is(b,strong) {font-size:13px}
 }
 @container (max-width:260px) { :is(.gw-row7,.custom-gw-row7,.gw-row8,.custom-gw-row8) {--n:3} }
+
+/* 전쟁 탭 내 기존 봇 편집기 */
+#gw_window :is(#gw_bot,#gw_bot_method_row,.gw-bot-rel)[hidden] {display:none!important}
+#gw_bot, #gw_bot * {min-width:0; overflow-wrap:anywhere; box-sizing:border-box}
+#gw_bot .gw-bot-stack {display:grid; grid-template-columns:minmax(0,1fr); gap:12px}
+#gw_bot .gw-bot-stack > b {color:var(--w-key); font:700 16px/1.5 var(--w-title)}
+#gw_bot .gw-bot-stack small {display:block; white-space:pre-wrap}
+#gw_bot :is(input.text_pole,textarea,select) {display:block; width:100%; margin:4px 0 0}
+#gw_bot textarea {resize:vertical; min-height:64px; max-height:34vh; field-sizing:content}
+#gw_bot .gw-bot-grid {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr)); gap:10px}
+#gw_bot .gw-bot-list {display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr)); gap:8px; max-height:38vh; overflow:auto; overscroll-behavior:contain}
+#gw_bot .gw-bot-id {display:flex; align-items:center; gap:12px; text-align:left; padding:10px; color:var(--w-ink); background:var(--w-paper); border:1px solid var(--w-edge); border-radius:4px; font-size:15px; font-weight:600; white-space:normal}
+#gw_bot button.gw-bot-id:is(:hover,:focus-visible) {border-color:var(--w-key); box-shadow:inset 0 0 0 1px var(--w-key)}
+#gw_bot .gw-bot-id :is(img,i) {width:52px; height:52px; flex:none; object-fit:cover; object-position:50% 10%; border-radius:3px; background:var(--w-tile); text-align:center; line-height:52px}
+#gw_bot .gw-bot-id small {margin-top:3px; font-weight:400}
+#gw_bot details {padding:10px; border-block:1px solid var(--w-edge)}
+#gw_bot summary {cursor:pointer; font-weight:600; color:var(--w-key)}
+#gw_bot details[open] > * + *,#gw_bot .gw-bot-dupes label {display:block; margin-top:10px}
+#gw_bot details .gw-bot-grid {display:grid}
+#gw_bot .gw-bot-lore {max-height:36vh; overflow:auto}
+#gw_bot .gw-bot-lore label {display:block; white-space:pre-wrap; padding-block:6px}
+#gw_bot .gw-bot-lore-list > label {display:block; margin:8px 0}
+#gw_bot .gw-bot-lore-list > small:not(:empty) {margin-block:8px}
+#gw_bot .gw-bot-filter:empty {display:none}
+#gw_bot details.gw-bot-transfer[open] > dl {display:grid; grid-template-columns:minmax(5em, 28%) minmax(0,1fr); margin-bottom:0; gap:6px 12px; padding:10px; background:var(--w-paper)}
+#gw_bot .gw-bot-transfer dt {font-weight:600; color:var(--w-key)}
+#gw_bot .gw-bot-transfer dd {margin:0; white-space:pre-wrap}
+#gw_bot .gw-bot-transfer pre {max-height:36vh; overflow:auto}
+#gw_bot pre {white-space:pre-wrap; font:inherit; margin:0; background:var(--w-paper); padding:8px; color:var(--w-ink)}
+#gw_bot .gw-bot-error {color:var(--w-red); font-weight:600}
+#gw_bot .menu_button {max-width:100%; white-space:normal}
+#gw_bot button[data-act=confirm] {background:var(--w-key); color:var(--w-paper)}
+:is(.gw-profile,.custom-gw-profile):has([class*="gw-face-bot-"]) strong {overflow-wrap:anywhere; white-space:normal}

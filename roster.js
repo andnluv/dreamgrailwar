@@ -5,6 +5,7 @@ import { knownAlly, standing, tieOf, trustStage } from './relations.js';
 import { isIrregular, isOutsider, warRules } from './special.js';
 import { blackRules } from './black.js';
 import { weaknessFor } from './weakness.js';
+import { partnerPrompt } from './partner.js';
 import { storyOf } from './persona.js';
 
 const STAT_LABEL = [['strength', '근력'], ['endurance', '내구'], ['agility', '민첩'], ['magic', '마력'], ['luck', '행운'], ['np', '보구']];
@@ -23,6 +24,7 @@ const statText = st => (st ? STAT_LABEL.map(([k, l]) => `${l} ${st[k] ?? '?'}`).
 
 const RANGE_KO = { person: '대인', army: '대군', fortress: '대성', fort: '대성', nation: '대국', world: '대계', other: '특수' }; // fort는 v0.14.0까지 저장한 페르소나의 값
 export const className = ko;
+export const rosterNP = np => '보구 ' + np.name + ' (' + np.rank + ', ' + (RANGE_KO[np.range] || '특수') + ')';
 export const npText = np => `보구 ${RANGE_KO[np.range] || '특수'}${np.rank ? ' ' + np.rank : ''}`;
 
 // 고정 구성 프리셋 (이름 일부 일치, 클래스별 1기). 일치 항목이 없으면 해당 클래스는 랜덤으로 대체한다.
@@ -35,7 +37,7 @@ const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 function rand(arr, rng) { return arr[Math.floor(rng() * arr.length)]; }
 /** 같은 인물인지 견줄 이름. 클래스나 괄호 표기가 달라도 같은 인물로 본다 */
-export const identity = s => norm(s.name).replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
+export const identity = s => s.botId ? 'bot:' + s.botId : norm(s.name).replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
 
 /**
  * @param {Array} servants 풀 전체
@@ -47,7 +49,7 @@ export function generateRoster(servants, o) {
     const usable = candidates(servants, o);
     const byClass = c => usable.filter(s => s.cls === c);
     const used = new Set();
-    const identities = new Set();
+    const identities = new Set((o.bot?.same ?? []).filter(k => k.startsWith('s:')).map(k => k.slice(2)));
     const available = s => !used.has(s.no) && !identities.has(identity(s));
     const roster = [];
     const take = (s) => { if (s && available(s)) { used.add(s.no); identities.add(identity(s)); roster.push(s); return true; } return false; };
@@ -134,8 +136,15 @@ export function applyPlayer(camps, role, rng = Math.random, campIndex = null) {
     return { camps, player };
 }
 
+export function contractLoss(c) {
+    if (!c) return '';
+    const lost = [!c.alive && '서번트 소멸', c.master?.alive === false && '마스터 사망'].filter(Boolean);
+    return lost.length ? lost.join(' · ') + '. 사망·소멸한 인물의 설정은 그 직전 장면과 회상에만 쓴다. 이후 새 대사나 행동을 만들지 않는다.' : '';
+}
+
 function masterText(m) {
     if (!m) return '마스터 불명';
+    if (m.kind === 'bot') return m.alive === false ? '마스터: 계약 파트너 사망' : '마스터: 계약 파트너';
     if (m.kind === 'player') return '마스터: 플레이어';
     if (m.kind === 'canon') return `마스터: ${m.name}${m.est ? '*' : ''} (${m.en}, 원작·${m.warLabel ?? m.war})`;
     return `마스터: ${m.name || '미상'} (NPC) / ${m.affiliation} / 회로 ${m.circuits} / 특기 ${m.specialty} / 소원: ${m.wish} / 기질: ${m.temperament}`;
@@ -150,8 +159,9 @@ function relationText(state, c, own) {
     const P = state.camps.find(x => x.id === state.player.campId);
     const out = [];
     if (own) {
-        const stage = trustStage(state);
-        if (stage) out.push('파트너 신뢰 ' + stage + ' (말투와 거리감에만 반영하고 단계 이름이나 수치를 쓰지 않는다)');
+        const stage = state.bot && !c.alive ? null : trustStage(state);
+        if (stage && state.bot) out.push('전쟁 중 협력 ' + stage + ' (단계명과 수치는 숨긴다)');
+        else if (stage) out.push('파트너 신뢰 ' + stage + ' (말투와 거리감에만 반영하고 단계 이름이나 수치를 쓰지 않는다)');
         return out;
     }
     if (c === state.ruler) return out;
@@ -195,11 +205,16 @@ export function buildPrompt(state, servantsByNo) {
         else if (s && lv >= 3) row.push('진명 ' + dname(s));
         if (lv >= 1) row.push('성향 ' + alignText(c.align || s?.align));
         const np = c.np || s?.np;
-        if (np && lv >= 2) row.push('보구 ' + np.name + ' (' + np.rank + ', ' + (RANGE_KO[np.range] || '특수') + ')');
+        if (np && lv >= 2) row.push(rosterNP(np));
         if (own || c.masterKnown) row.push(masterText(c.master));
         row.push(...relationText(state, c, own));
         if (own && state.persona) row.push(playerText(state.persona));
-        if (s && lv >= 3) {
+        if (own && state.bot) {
+            const loss = contractLoss(c);
+            if (loss) row.push(loss);
+            row.push(partnerPrompt(state.bot, state.war.turn === 0 || state.war.ended || state.botDetail || state.direct?.action?.type === 'talk'));
+        }
+        if (s && !s.botId && lv >= 3) {
             if (s.stats) row.push('패러미터 ' + statText(s.stats));
             row.push(detailText(s, own || c.weaknessKnown));
         } else if (c.weaknessKnown) row.push('확인한 약점 ' + c.weaknessList.join(', '));

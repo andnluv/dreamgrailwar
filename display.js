@@ -16,6 +16,7 @@ export function bindEmblems(st, preferences, personaKey) {
     const seen = new Set();
     const eligible = masters.map(m => {
         if (m.kind === 'player' && !chosen) return {kind:'unknown'};
+        if (m.kind === 'bot') return { kind:'npc' };
         if (m.kind !== 'canon') return m;
         if (!canonIds.includes(m.key) || seen.has(m.key)) return {kind:'unknown'};
         seen.add(m.key);

@@ -538,7 +538,7 @@ function standardMenu(st, rng) {
         return menu;
     }
     if (isOpening(st)) { // 효과는 모두 '파트너와 대화'와 같고 이야기의 내용만 다르다
-        add('talk', { topic: 'wish', desc: WISH });
+        add('talk', { topic: 'wish', desc: st.bot?.keep ? '이번 계약에서 바라는 것을 말한다' : WISH });
         add('talk', { topic: 'ask', desc: role === 'servant' ? '마스터에게 지금 상황을 설명한다' : '지금 무슨 상황인지 묻는다' }); // 마술을 모르는 마스터도 있다
         add('talk', { topic: 'skill', desc: '파트너의 바람과 힘을 묻는다' });
     }

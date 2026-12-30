@@ -87,7 +87,7 @@ function verdict(st, black) {
  * 카드에 담을 내용. name은 바꿔 쓸 플레이어 이름, open은 밝히지 못한 정체까지 공개, hide는 숨은 결말 가리기.
  * 원래 이름은 여기에서 모두 바뀌므로 그림과 코드에는 남지 않는다.
  */
-export function buildRecap(st, byNo, { name = playerName(st), open = false, hide = false } = {}) {
+export function buildRecap(st, byNo, { name = playerName(st), open = false, hide = false, showBot = false } = {}) {
     const P = playerCamp(st), role = st.player.role, e = st.war.ended;
     const black = sawBlack(st) && !hide;
     const t = st.recap ?? fromLog(st, true);
@@ -99,10 +99,12 @@ export function buildRecap(st, byNo, { name = playerName(st), open = false, hide
     const seen = c => c === P || open || c.trueNameLevel >= 3;
     const met = c => c === P || open || c.masterKnown;
 
-    const servant = c => c === P && self ? { name: shown, pic: 'player' } : { name: servantName(c), pic: known('s-' + c.servantNo, PORTRAITS) };
+    const partner = () => ({ name:showBot ? st.bot.profile.name : '계약 파트너', pic:showBot ? 'bot' : null });
+    const servant = c => c === P && !self && st.bot ? partner() : c === P && self ? { name: shown, pic: 'player' } : { name: servantName(c), pic: known('s-' + c.servantNo, PORTRAITS) };
     const master = c => {
         const m = c.master ?? {}, i = st.camps.indexOf(c);
         if (i < 0 || m.kind === 'none') return null;
+        if (c === P && self && st.bot) return partner();
         if (c === P && !self) return { name: shown, pic: 'player' };
         return { name: m.name || NO_NAME, pic: known('m-' + (m.kind === 'canon' ? m.key : npcs[i]), PORTRAITS) };
     };
@@ -148,7 +150,7 @@ export function buildRecap(st, byNo, { name = playerName(st), open = false, hide
     const facts = [];
     const b = t.best, foe = b && campById(st, b.to);
     if (foe) {
-        const how = MODE[b.mode] ?? '공격', who = by(b.to), np = b.mode === 'np' && b.np ? ` 「${self ? mask(b.np) : b.np}」` : '';
+        const how = MODE[b.mode] ?? '공격', who = by(b.to), np = b.mode === 'np' && b.np && (!st.bot || self) ? ` 「${self ? mask(b.np) : b.np}」` : '';
         const what = b.down ? `${who}${b.mode === 'strike' ? '의 마스터를' : josa(who, '를', '을')} 쓰러뜨림` : b.tier === 'crush' ? `${who}${josa(who, '를', '을')} ${TIER_KO.crush}` : `${who}에게 ${TIER_KO[b.tier]}`;
         facts.push(['최고의 한 수', `${when(b)}, ${how}${josa(how, '로', '으로')} ${what}${np}`]);
     }

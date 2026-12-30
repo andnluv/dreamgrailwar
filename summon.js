@@ -1,4 +1,5 @@
 // 신규 채팅의 소환 대기 → 파트너 확정 → 다른 진영 편성
+import { validatePartner } from './partner.js';
 import { MASTERS, PAIRS, WAR_LABEL, assignMasters, generateNpcMaster } from './masters.js';
 import { REGULAR, candidates } from './pool.js';
 import { PRESETS, generateRoster, toCamps, className, dname, identity } from './roster.js';
@@ -70,6 +71,7 @@ export function skippedPick(servants, o, partner) {
 /** 직접 선택이 후보를 벗어나거나 같은 인물끼리 겹치면 소환을 시작하기 전에 알린다 */
 function checkPicks(servants, o, partner) {
     const seen = new Map(partner?.name ? [[identity(partner), '내 파트너']] : []);
+    for (const k of o.bot?.same ?? []) if (k.startsWith('s:')) seen.set(k.slice(2), '내 파트너');
     for (const { cls, servant } of picked(servants, o, partner?.cls)) {
         if (!servant) throw new Error(className(cls) + ' 지정이 후보 범위를 벗어났습니다. 다시 골라 주세요.');
         const who = seen.get(identity(servant));
@@ -100,28 +102,32 @@ export async function choose(pool, p, text, generate, rng = Math.random) {
 }
 
 /** 소환 전에 이미 정해진 내 파트너. 궁합 소환처럼 아직 모르면 null */
-const knownPartner = (o, pool) => o.playerRole !== 'master' ? o.persona : o.method === 'catalyst' ? pool[0] : o.method === 'class' ? { cls: summonClassOf(o) } : null;
+function botEntry(b) {
+    return { no:'bot-'+b.id, botId:b.id, cls:b.profile.cls, name:b.profile.name, align:b.profile.align, tags:[], rarity:3 };
+}
+const knownPartner = (o, pool) => o.playerRole !== 'master' ? o.persona : o.bot ? botEntry(o.bot) : o.method === 'catalyst' ? pool[0] : o.method === 'class' ? { cls: summonClassOf(o) } : null;
 /** 소환 준비를 마쳤을 때 미리 알릴 말 */
 export const prepareWarnings = ({ setup }, servants) => skippedPick(servants, setup, knownPartner(setup, setup.method === 'catalyst' ? servantPool(servants, setup) : []));
 const escapeHtml = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export function prepare(o, servants) {
     const role = o.playerRole;
     const persona = o.persona?.type === role ? structuredClone(o.persona) : null;
-    const setup = { ...o, persona };
+    validatePartner(o.bot, o);
+    const setup = { ...o, persona, ...(o.bot && { bot:structuredClone(o.bot) }) };
     const master = role === 'master';
     if (!master && persona?.cls && !REGULAR.includes(persona.cls) && !isOutsider(o))
         throw new Error(className(persona.cls) + ' 페르소나는 이레귤러로 참전할 때만 쓸 수 있습니다. 전쟁 유형을 바꾸거나 페르소나의 클래스를 다시 저장하세요.');
-    const pool = master ? servantPool(servants, setup) : [];
-    if (master && !pool.length) throw new Error('소환 조건에 맞는 후보를 선택하세요.');
+    const pool = master && !o.bot ? servantPool(servants, setup) : [];
+    if (master && !o.bot && !pool.length) throw new Error('소환 조건에 맞는 후보를 선택하세요.');
     checkPicks(servants, setup, knownPartner(setup, pool));
-    const how = o.method === 'catalyst' ? '촉매 · ' + dname(pool[0]) :
+    const how = o.bot ? '기존 봇 · ' + o.bot.profile.name : o.method === 'catalyst' ? '촉매 · ' + dname(pool[0]) :
         o.method === 'class' ? className(summonClassOf(o)) + ' 지정 (궁합 소환)' : '촉매 없음 (궁합 소환)';
     const who = master ? (persona?.name || '무명') + ' · 회로 ' + (persona?.circuits || 'C') :
         (persona?.cls ? className(persona.cls) : '클래스 무작위') + ' · ' + (persona?.name || '무명');
     const hint = master ? '영창, 촉매를 놓는 행동, 소원 등을 자유롭게 입력하세요.' : '부름에 응답하는 말이나 행동을 자유롭게 입력하세요.';
     const lastPanel = GW_OPEN + '<div class="gw-panel gw-prelude"><div class="gw-head">⟦ 소환 준비 ⟧</div><div class="gw-r gw-me"><b>' +
         (master ? '마스터' : '나') + '</b> ' + escapeHtml(who) + '</div>' +
-        (master ? '<div class="gw-r">소환 방식 · ' + escapeHtml(how) + '</div>' : '') +
+        (master || o.bot ? '<div class="gw-r">소환 방식 · ' + escapeHtml(how) + '</div>' : '') +
         (WAR_TYPES[o.warType] && o.warType !== 'standard' ? '<div class="gw-r">전쟁 유형 · ' + WAR_TYPES[o.warType] + (isOutsider(o) ? ' · 내가 이레귤러' : '') + '</div>' : '') +
         '<div class="gw-hint">' + hint + '</div></div>' + GW_CLOSE;
     return { v:3, setup, player:{role, campId:null}, lastPanel, resultPrompt:'[소환 대기] 아직 계약과 판정이 이루어지지 않았다. 소환 결과를 임의로 정하지 않는다.' };
@@ -148,17 +154,20 @@ export function placeSummon(st, text, byNo, rng) {
 
 export async function start(o, servants, text, generate, detail, rng = Math.random) {
     const role = o.playerRole;
+    validatePartner(o.bot, o);
+    if (o.bot) checkPicks(servants, o, knownPartner(o, []));
     const isMaster = role === 'master';
     const p = o.persona?.type === role ? o.persona : null;
     const player = { role, campId: role === 'supervisor' ? null : 'c1' };
     if (role === 'supervisor') checkPicks(servants, o, null); // 소환 준비 없이 바로 시작한다
     let partner, master, result;
     if (isMaster) {
-        result = await choose(servantPool(servants, o), p, text, generate, rng);
+        result = o.bot ? { choice:botEntry(o.bot), source:'bot' } : await choose(servantPool(servants, o), p, text, generate, rng);
         partner = result.choice;
         master = { kind:'player', name:p?.name, specialty:p?.specialty, wish:p?.wish };
     } else if (role === 'servant') {
-        result = await choose(masterPool(p, o.masterPolicy, rng), p, text, generate, rng);
+        const b = o.bot?.profile;
+        result = b ? { choice:{ kind:'bot', name:b.name, align:b.align, circuits:b.circuits, specialty:b.specialty, wish:b.wish }, source:'bot' } : await choose(masterPool(p, o.masterPolicy, rng), p, text, generate, rng);
         master = result.choice;
         partner = { no:null, name:p?.name || '오리지널 서번트', cls:p?.cls || partnerClasses(o)[Math.floor(rng()*partnerClasses(o).length)] };
     }
@@ -169,38 +178,41 @@ export async function start(o, servants, text, generate, detail, rng = Math.rand
     const policy = o.masterPolicy === 'npc-only' ? 'npc-only' : o.mode === 'fixed' || o.masterPolicy === 'canon' ? 'canon' : 'random';
     const masters = assignMasters(others, {
         war:o.mode === 'fixed' ? PRESETS[o.preset]?.war : null, policy, rng,
-        reserved:master?.key ? [master.key] : [], names:master?.name ? [master.name] : [],
+        reserved:[...(master?.key ? [master.key] : []), ...(o.bot?.same ?? []).filter(k => k.startsWith('m:')).map(k => k.slice(2))],
+        canonNames:master?.kind === 'bot' ? [] : undefined, names:master?.name ? [master.name] : [],
     });
     if (partner) masters.unshift(master);
     const camps = toCamps(roster, masters);
     if (role === 'servant') camps[0].servantPlayer = true;
     if (o.warType === 'irregular') camps.at(isOutsider(o) ? 0 : -1).contractKind = 'irregular';
     const selected = [...roster, ruler].filter(s => s?.no != null);
-    const failed = await detail?.(selected);
+    const failed = await detail?.(selected.filter(s => !s.botId));
     if (failed?.length) warnings.push('상세 정보 ' + failed.length + '건을 받지 못해 기본 능력치를 사용합니다.');
     const byNo = new Map(selected.map(s => [s.no, s]));
-    const st = initWar({ camps, player, byNo, persona:p, rng, rosterMode:o.mode, classTendency:o.classTendency,
+    const st = initWar({ camps, player, byNo, persona:p, bot:o.bot, rng, rosterMode:o.mode, classTendency:o.classTendency,
         warType:o.warType, rulerEntry:ruler, black:o.black });
     // 활성 진영만 보관한다. 풀을 갱신하거나 다른 기기로 옮겨도 확정된 인물을 유지한다.
     st.entries = structuredClone(selected);
     st.options.mixedMasters = policy === 'random';
     if (partner) {
         placeSummon(st, text, byNo, rng);
-        const method = isMaster ? o.method || 'none' : 'response';
-        const methodKo = { none:'촉매 없이', catalyst:'촉매로', class:'클래스를 지정해', response:'부름에 응해' }[method];
+        const method = o.bot ? 'bot' : isMaster ? o.method || 'none' : 'response';
+        const methodKo = { bot:'지정한 파트너로', none:'촉매 없이', catalyst:'촉매로', class:'클래스를 지정해', response:'부름에 응해' }[method];
         const cls = className(partner.cls);
         const catalystNote = method === 'class' ? cls + ' 클래스 지정, 촉매 없음' : methodKo;
         const { choice, ...meta } = result;
         st.summon = { ...meta, method, methodKo, catalystNote, text };
         st.summon.lines = [...DIRECTIVE, '[전쟁 개막 — 1일차 아침]',
             '소환은 1일차 해 뜰 무렵에 이루어진다. 앞의 장면이 밤이면 소환을 마치는 사이에 날이 밝아 온다. 창이 없는 곳이면 바깥의 빛이나 소리, 시각으로 아침임을 알린다.',
+            o.bot ? (isMaster ? '[서번트 소환] 플레이어는 마스터이고 소환된 서번트는 ' + cls + ' ' + JSON.stringify(partner.name) + '. 플레이어는 진명을 안다.' :
+                '[부름에 응답] 플레이어는 ' + cls + ' 서번트. 소환자는 계약 마스터 ' + JSON.stringify(master.name) + '.') :
             isMaster ? '[서번트 소환] ' + methodKo + ' 소환한 파트너는 ' + cls + ' ' + (partner.ko || partner.name) + '. 플레이어는 그 진명을 안다.' :
                 '[부름에 응답] 방금 말하거나 행동한 플레이어가 소환된 서번트 ' + cls + josa(cls,'다','이다') + '. 소환자는 마스터 ' + master.name + josa(master.name,'다','이다') + '. 마스터가 자신의 이름을 밝히며 부름에 응한 서번트에게 답한다. 마스터가 자신을 ' + cls + josa(cls,'라고','이라고') + ' 소개하지 않는다.',
-            ...relicLine(o, isMaster, p?.story?.relic, partner),
-            '궁합 참고 자료(직접 인용하지 않는다) ' + JSON.stringify(result.reason),
+            ...(o.bot ? [o.bot.keep ? '원래 호칭과 거리를 지켜 계약에 반응한다. 아는 상대에게 새로 자기소개하거나 이름을 묻지 않는다.' : '처음 대면한 두 사람이다.'] :
+                [...relicLine(o, isMaster, p?.story?.relic, partner), '궁합 참고 자료(직접 인용하지 않는다) ' + JSON.stringify(result.reason)]),
             '직전 입력을 이어 소환의 반응과 현현, 파트너의 첫 대사까지 쓴다. 계약에 대한 플레이어의 답을 대신 쓰지 않는다. 다른 진영을 언급하지 않는다. 다음 구간으로 넘어가거나 판정하지 않는다.',
-            '파트너가 플레이어의 이름이나 뜻을 묻는 대목에서 끝맺는다.',
-            ...(isMaster ? ['플레이어가 마술을 안다고 단정하지 않는다. 플레이어 설정이나 말에서 마술을 모르는 사람으로 보이면 소환을 뜻밖의 일로 다루고, 파트너가 성배전쟁과 계약을 쉬운 말로 알려 준다.'] : []),
+            o.bot ? '파트너 고유의 태도와 말투로 반응하고 플레이어의 선택을 기다린다.' : '파트너가 플레이어의 이름이나 뜻을 묻는 대목에서 끝맺는다.',
+            ...(isMaster && !o.bot ? ['플레이어가 마술을 안다고 단정하지 않는다. 플레이어 설정이나 말에서 마술을 모르는 사람으로 보이면 소환을 뜻밖의 일로 다루고, 파트너가 성배전쟁과 계약을 쉬운 말로 알려 준다.'] : []),
         ];
         st.resultPrompt = summonPrompt(st, byNo);
         if (result.source === 'weighted' && result.fallback !== 'off') warnings.push('소환할 상대를 고르는 AI의 답을 ' + ({ timeout:'제때 받지 못해', invalid:'읽을 수 없어' }[result.fallback] ?? '받지 못해') + ' 성향에 맞춰 추첨했습니다.');
@@ -215,7 +227,7 @@ const summonPrompt = (st, byNo) => [...st.summon.lines, ...sceneLines(st, byNo),
 export function resummon(st, text, rng = Math.random) {
     if (st.war?.turn !== 0 || !st.summon?.lines) return false;
     const byNo = new Map(st.entries.map(s => [s.no, s]));
-    for (const m of st.pending.menu) if (m.topic === 'wish') m.desc = WISH; // 지운 대화에서 바뀐 문구를 되돌린다
+    for (const m of st.pending.menu) if (m.topic === 'wish') m.desc = st.bot?.keep ? '이번 계약에서 바라는 것을 말한다' : WISH; // 지운 대화에서 바뀐 문구를 되돌린다
     placeSummon(st, text, byNo, rng);
     st.summon.text = text;
     st.resultPrompt = summonPrompt(st, byNo);

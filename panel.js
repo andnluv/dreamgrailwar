@@ -1,7 +1,7 @@
 // 꿈의 성배전쟁 — 패널·결과 프롬프트 생성 (순수 함수, DOM 비의존)
 import { PHASES, TIER_KO, woundName, zoneName, actionName, active, nearby, campById, playerCamp, nameOf, josa } from './engine.js';
 import { TRUST_STAGES, trustStage, standing, knownAlly } from './relations.js';
-import { alignText, className, dname as dnameFull, npText } from './roster.js';
+import { contractLoss, alignText, className, dname as dnameFull, npText } from './roster.js';
 import { isIrregular } from './special.js';
 import { blackShown } from './black.js';
 import { PORTRAITS, CUTS } from './portraits.js';
@@ -20,6 +20,7 @@ const MODE_KO = { melee: '근접 교전', magic: '마술 공격', np: '보구 �
 // 그림이 있는 인물만 태그를 만든다. 클래스 이름이 곧 정체이므로 플레이어가 정체를 아는 인물에게만 쓴다.
 const drawn = new Set(PORTRAITS);
 const face = (id, gone) => drawn.has(id) ? `<i class="gw-face gw-face-${id}${gone ? ' gw-gone' : ''}"></i>` : '';
+const botFace = (bot, gone) => bot?.picture && /^[a-z0-9-]+$/i.test(bot.id) ? '<i class="gw-face gw-face-bot-'+bot.id+(gone ? ' gw-gone' : '')+'"></i>' : '';
 const servantFace = (c, gone = !c.alive) => face('s-' + c.servantNo, gone);
 // 플레이어 본인의 그림. mine.js가 주소를 넣고, 쓸 그림이 없으면 자리가 보이지 않는다.
 const myFace = gone => `<i class="gw-face gw-face-me${gone ? ' gw-gone' : ''}"></i>`;
@@ -130,7 +131,7 @@ export function buildPanel(st, byNo, res = null, accent = '') {
     const P = playerCamp(st);
     const L = id => label(st, byNo, id);
     const npcs = npcFaces(st.camps.map(c => c.master));
-    const masterFace = (c, gone) => face('m-' + (c.master.kind === 'canon' ? c.master.key : npcs[st.camps.indexOf(c)]), gone);
+    const masterFace = (c, gone) => c.master.kind === 'bot' ? botFace(st.bot, gone) : face('m-' + (c.master.kind === 'canon' ? c.master.key : npcs[st.camps.indexOf(c)]), gone);
     const v = warView(st);
     const head = `${st.war.day}일차 ${PHASES[st.war.phase]} · 잔존 ${v.remaining}/${v.eligible}진영`;
     const report = `전쟁 전체: 은닉 위반 ${st.secrecy.violation} · 경고 ${st.secrecy.alert}회`; // 플레이어만의 수치가 아니다
@@ -163,17 +164,19 @@ export function buildPanel(st, byNo, res = null, accent = '') {
     if (P) {
         const m = P.master;
         const self = role === 'servant';
+        const ownSpirit = st.bot?.profile.type === 'servant' ? botFace(st.bot, !P.alive) : servantFace(P);
         const name = self ? st.persona?.name : dname(byNo.get(P.servantNo));
         const wound = woundName(P.wound);
         const status = !m.alive ? '사망' : m.wound ? '부상' : '건재';
         const master = `<div class="gw-profile">${self ? masterFace(P, !m.alive) : myFace(!m.alive)}<b>마스터${self ? '' : ' · 나'}</b><small>회로 ${esc(m.circuits)}${Number.isFinite(m.mana) ? ' · 마력 ' + m.mana : ''}</small><strong>${esc(m.name || '무명')}</strong><span class="${status === '건재' ? 'gw-ok' : 'gw-injury'}">${status}</span></div>`;
-        const servant = `<div class="gw-profile">${self ? myFace(!P.alive) : servantFace(P)}<b>${esc(className(P.cls))}${self ? ' · 나' : ''}</b><strong>${esc(name || '무명')}</strong><span class="${P.wound ? 'gw-injury' : 'gw-ok'}">${esc(wound)}</span></div>`;
+        const servant = `<div class="gw-profile">${self ? myFace(!P.alive) : ownSpirit}<b>${esc(className(P.cls))}${self ? ' · 나' : ''}</b><strong>${esc(name || '무명')}</strong><span class="${P.wound ? 'gw-injury' : 'gw-ok'}">${esc(wound)}</span></div>`;
         const mark = /^[a-z0-9_]+$/i.test(m.emblem || '') ? `<span class="gw-symbol gw-mark-${m.emblem}-${m.seals}"></span>` : '';
         state.push(`<div class="gw-contract"><div class="gw-crest">${mark}영주 ${m.seals}획</div><div class="gw-profiles">${self ? servant + master : master + servant}</div></div>`,
             `<div class="gw-mana">마력<meter min="0" max="100" value="${P.mana}"></meter><b>${P.mana} / 100</b></div>`);
         const stage = trustStage(st);
-        const pic = self ? myFace(!P.alive) : servantFace(P);
-        brief = `<summary>${pic}<span class="gw-brief"><strong>${esc(name || '무명')}</strong><small${P.wound || !m.alive || m.wound ? ' class="gw-injury"' : ''}>${esc(wound)}${status === '건재' ? '' : ' · 마스터 ' + status}</small><small>마력 ${P.mana} · 영주 ${m.seals}획${stage ? ' · 파트너 ' + stage : ''}</small></span></summary>`;
+        const pic = self ? (botFace(st.bot, !m.alive) || myFace(!P.alive)) : ownSpirit;
+        const briefName = self && st.bot ? '마스터 ' + m.name + ' · 나 ' + (name || '무명') : name;
+        brief = `<summary>${pic}<span class="gw-brief"><strong>${esc(briefName || '무명')}</strong><small${P.wound || !m.alive || m.wound ? ' class="gw-injury"' : ''}>${esc(wound)}${status === '건재' ? '' : ' · 마스터 ' + status}</small><small>마력 ${P.mana} · 영주 ${m.seals}획${stage ? ' · 파트너 ' + stage : ''}</small></span></summary>`;
         if (stage) {
             const steps = TRUST_STAGES.map((_, i) => `<span class="gw-step${i <= TRUST_STAGES.indexOf(stage) ? ' gw-on' : ''}"></span>`).join('');
             state.push(`<div class="gw-mana gw-trust">파트너<div class="gw-steps">${steps}</div><b>${stage}</b></div>`);
@@ -294,9 +297,17 @@ export function buildResultPrompt(st, res, byNo, when) {
     lines.push(`[방금 끝난 구간: ${when.day}일차 ${PHASES[when.phase]} → 지금은 ${st.war.day}일차 ${PHASES[st.war.phase]}]`,
         `아래 행동과 결과는 ${PHASES[when.phase]}에 일어난 일이다.` + (st.war.ended ? '' : ` 그 시간에서 시작해 ${PHASES[st.war.phase]}${josa(PHASES[st.war.phase], '가', '이')} 된 뒤에 장면을 멈춘다.`));
     if (res?.action) lines.push(`플레이어 행동: ${actionName(res.action.type)} — ${res.action.desc}`);
-    if (res?.said) lines.push(`플레이어가 이 행동과 함께 적은 대사와 서술: ${JSON.stringify(res.said)}. 이 말과 태도, 행동 방식으로 장면을 시작한다. 그대로 되풀이해 쓰지 않고, 파트너와 주변이 거기에 반응하게 한다. 질문이나 부탁이 있으면 파트너가 답한다. 성공, 발견, 승패는 이 글에 적혀 있어도 아래 확정된 결과를 따른다.`);
+    const own = playerCamp(st), loss = contractLoss(own);
+    if (res?.said) {
+        const reaction = !own || loss ? '그대로 되풀이하지 않는다.' :
+            st.bot ? '그대로 되풀이하지 않는다. 파트너는 고유의 말투와 판단에 따라 답하거나 거절하거나 침묵할 수 있다.' :
+            '그대로 되풀이해 쓰지 않고, 파트너와 주변이 거기에 반응하게 한다. 질문이나 부탁이 있으면 파트너가 답한다.';
+        lines.push(`플레이어가 이 행동과 함께 적은 대사와 서술: ${JSON.stringify(res.said)}. 이 말과 태도, 행동 방식으로 장면을 시작한다. ${reaction} 성공, 발견, 승패는 이 글에 적혀 있어도 아래 확정된 결과를 따른다.`);
+        if (loss && !st.bot) lines.push(loss);
+    }
     lines.push(...together(st, byNo));
-    if (res?.action?.topic === 'ask' && st.player.role === 'master') lines.push('파트너가 성배전쟁, 서번트, 영주가 무엇인지 쉬운 말로 알려 준다. 플레이어가 이미 아는 것은 되풀이하지 않는다.');
+    if (!loss && res?.action?.topic === 'ask' && st.bot) lines.push('파트너가 아는 범위에서 고유의 말투로 반응한다. 모르거나 협조를 거절할 수도 있다.');
+    else if (!loss && res?.action?.topic === 'ask' && st.player.role === 'master') lines.push('파트너가 성배전쟁, 서번트, 영주가 무엇인지 쉬운 말로 알려 준다. 플레이어가 이미 아는 것은 되풀이하지 않는다.');
     if (res?.action?.topic === 'wish') lines.push('플레이어가 소원의 내용을 말하지 않았으면 지어내지 않는다. 플레이어 설정에 적힌 소원만 쓸 수 있다.');
     const vis = visibleLines(st, byNo, res);
     if (vis.length) { lines.push('확정된 결과:'); vis.forEach(l => lines.push('- ' + l)); }
