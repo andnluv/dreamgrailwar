@@ -36,7 +36,12 @@
 #gw_window .gw-p-keys label {position:relative; display:flex; align-items:center; min-height:34px; margin:0; padding:0 13px; border:1px solid var(--w-edge); border-radius:17px; background:var(--w-paper); font-size:14px; cursor:pointer}
 #gw_window .gw-p-keys label:has(input:checked) {border-color:var(--w-key); background:var(--w-key); color:var(--w-paper); font-weight:600}
 #gw_window .gw-p-keys label:has(input:focus-visible) {outline:2px solid var(--w-key); outline-offset:2px}
-#gw_window .gw-p-keys input {position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer}
+/* 기질은 label 전체가 조작 영역이다. 외부 테마가 투명도를 바꿔도 네이티브 상자는 그리지 않는다. */
+#gw_window .gw-p-keys input {
+    position:absolute; width:1px; height:1px; margin:0; padding:0; border:0;
+    clip-path:inset(50%); overflow:hidden; opacity:0 !important; pointer-events:none;
+}
+#gw_window .gw-p-keys label:has(input:disabled) {cursor:wait; opacity:.72}
 #gw_window .gw-p-keys input::before {content:none}
 .gw-p-stats {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 24px}
 .gw-p-stats > div {display:grid; grid-template-columns:minmax(0,1fr) 72px; gap:10px; align-items:center}
@@ -136,7 +141,12 @@
     width:100%; min-height:38px; margin:0; padding:6px 10px; border:1px solid var(--w-edge); border-radius:4px;
     background-color:var(--w-paper) !important; color:var(--w-ink) !important; font:400 14px/1.4 var(--w-sans);
 }
-#gw_window .text_pole:hover {border-color:var(--w-line)}
+#gw_window .text_pole:enabled:hover {border-color:var(--w-line)}
+/* 변환 대기 중 텍스트 필드와 선택 칸의 명도 차이를 없애고 테마 색으로 잠금을 나타낸다. */
+#gw_window .text_pole:disabled {
+    filter:none !important; opacity:1 !important; cursor:wait;
+    background-color:var(--w-tile) !important; color:var(--w-dim) !important; -webkit-text-fill-color:var(--w-dim);
+}
 #gw_window select.text_pole {padding-right:28px}
 #gw_window :is(option,optgroup) {background:var(--w-field); color:var(--w-ink)}
 #gw_window .menu_button {
@@ -144,7 +154,7 @@
     background:transparent !important; color:var(--w-ink) !important; font:500 14px/1.4 var(--w-sans);
 }
 #gw_window .menu_button:hover {border-color:var(--w-line); background:var(--w-tile) !important}
-#gw_window .menu_button:disabled {opacity:.55}
+#gw_window .menu_button:disabled {filter:none !important; opacity:.55; cursor:wait}
 #gw_window :is(#gw_btn_gen,#gw_p_save) {border-color:var(--w-key); background:var(--w-key) !important; color:var(--w-paper) !important; font-weight:600}
 #gw_window :is(#gw_btn_reset,#gw_p_clear) {color:var(--w-red) !important}
 .gw-pool-fail {display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:12px 16px; border-bottom:1px solid var(--w-red); background:var(--w-tile)}
@@ -163,14 +173,23 @@
 .gw-step-ok i::after {content:"✓"; position:absolute; inset:0; display:grid; place-items:center; color:var(--w-paper)}
 #gw_window label {opacity:1; color:inherit}
 /* 켜고 끄는 칸은 스위치로 그린다 */
-#gw_window [role=switch] {appearance:none; position:relative; flex:none; width:38px; height:22px; margin:0; border:0; border-radius:11px; background:color-mix(in srgb,var(--w-line) 55%,var(--w-paper)); filter:none; box-shadow:none; cursor:pointer; transition:background .15s}
+#gw_window [role=switch] {appearance:none; transform:none; outline:none; position:relative; flex:none; width:38px; height:22px; margin:0; border:0; border-radius:11px; background:color-mix(in srgb,var(--w-line) 55%,var(--w-paper)); filter:none; box-shadow:none; cursor:pointer; transition:background .15s}
 #gw_window [role=switch]::before {content:""; position:absolute; left:3px; top:3px; width:16px; height:16px; margin:0; border-radius:50%; background:var(--w-paper); clip-path:none; transform:none; box-shadow:none; transition:left .15s}
 #gw_window [role=switch]:checked {background:var(--w-key)}
 #gw_window [role=switch]:checked::before {left:19px}
-#gw_window [role=switch]:focus-visible {outline-offset:2px}
-#gw_window #gw_p_srcrow {align-items:center; gap:8px; margin:0; font-size:13px; cursor:pointer}
-#gw_window #gw_p_src {appearance:auto; flex:none; width:18px; height:18px; margin:0; accent-color:var(--w-key); filter:none; box-shadow:none}
-#gw_window #gw_p_src::before {content:none}
+#gw_window [role=switch]:focus-visible {outline:2px solid var(--w-key); outline-offset:2px}
+#gw_window #gw_p_srcrow {display:flex; align-items:center; gap:8px; margin:0; font-size:13px; cursor:pointer}
+/* 일반 선택 칸은 기질 버튼과 스위치에서 분리한다. */
+#gw_window #gw_bot label:has(> input:is([type=checkbox]:not([data-key]),[type=radio])) {
+    display:flex; align-items:flex-start; gap:8px; line-height:1.5; cursor:pointer;
+}
+#gw_window #gw_p_src, #gw_window #gw_bot input:is([type=checkbox]:not([data-key]),[type=radio]), .gw-recap .gw-recap-check input {
+    appearance:auto; display:inline-block; flex:none; position:static; width:18px; height:18px;
+    margin:2px 0 0; padding:0; accent-color:var(--w-key); filter:none !important; box-shadow:none; transform:none; cursor:inherit;
+}
+:is(#gw_window,.gw-recap) input:is([type=checkbox]:not([role=switch]),[type=radio])::before {content:none}
+:is(#gw_window,.gw-recap) input:is([type=checkbox],[type=radio]):not(:focus-visible) {outline:none}
+#gw_window #gw_bot label:has(> input:disabled) {cursor:wait}
 @media (prefers-reduced-motion:reduce) {#gw_window [role=switch], #gw_window [role=switch]::before {transition:none}}
 #gw_window .gw-warn {color:var(--w-red); font-weight:700}
 #gw_window .gw-status {display:block; opacity:1; font-size:13px; color:var(--w-dim)}
@@ -239,8 +258,6 @@
 .gw-recap-name {display:flex; flex-direction:column; gap:5px; margin:0}
 .gw-recap-name > span {font-weight:700}
 .gw-recap-check {display:flex; align-items:flex-start; gap:10px; margin:0; cursor:pointer}
-.gw-recap-check input {appearance:auto; flex:none; width:18px; height:18px; margin:2px 0 0; accent-color:var(--w-key); filter:none; box-shadow:none}
-.gw-recap-check input::before {content:none}
 .gw-recap-tabs {display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:16px 0}
 .gw-recap-view img {display:block; width:100%; max-width:540px; margin:0 auto}
 .gw-recap-view img:not([src]) {visibility:hidden}
