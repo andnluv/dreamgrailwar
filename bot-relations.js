@@ -67,10 +67,10 @@ export function* relationParts(line,user,dialogue=false,who='',foreign) {
     if (dialogue) { yield classify(line,user,who); return; }
     for(const sentence of line.split(/(?<=[.!?。！？])\s+/))yield* clauses(sentence,user,who,foreign);
 }
-export function partnerText(value,{keep=false,user='',who='',accept,excluded}={}) {
+export function partnerText(value,{keep=false,user='',who='',accept,excluded,background=false}={}) {
     const result=[];
     for (const row of documentRows(value)) {
-        if (row.world) continue;
+        if (row.world && !background) continue;
         const parts=[...relationParts(row.text,user,false,who)];
         const omitted=!keep && parts.some(p=>p.kind==='bond');
         if (omitted && excluded) for(const p of parts) if(p.kind==='bond')excluded.add(plain(resolveNames(p.text,who,user)));

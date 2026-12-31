@@ -1,4 +1,7 @@
-export const sectionTitle = /^(?:기본\s*(?:정보|설정)|직업|취미|선호|좋아하는\s*것|싫어하는\s*것|관심사|기호|장단점|특이사항|likes|dislikes|hobbies|목표|가족|특기|역할|호칭|별명|별칭|단점|취향|설명|키|종족|학력|성향|기술|체형|성장\s*(?:환경|배경|과정)|가정\s*환경|유년기|가족\s*관계|인물\s*배경|개요|상세|프로필|이름|성별|나이|소속|성격|특징|성향|가치관|말투|화법|외모|외형|설정|배경|과거|세계관?|인물|등장인물|인물\s*소개|장비|전투|전투 방식|전투 스타일|전투 능력|combat|능력(?:\s*(?:및|과|·|\/|&)\s*장비)?|스킬|관계|인간관계|대화\s*예시|기타|basic(?:s| info(?:rmation)?)?|personality|appearance|description|speech|history|example[s]?|scenario|background|abilities|equipment|skills|traits|relationships?|characters?|profile|npcs?|world info|rules|template|notes|setting[s]?)$/i;
+const basicTitle = /^(?:기본\s*(?:정보|설정)|직업|취미|선호|좋아하는\s*것|싫어하는\s*것|관심사|기호|장단점|특이사항|likes|dislikes|hobbies|목표|가족|특기|역할|호칭|별명|별칭|단점|취향|설명|키|종족|학력|성향|기술|체형|성장\s*(?:환경|배경|과정)|가정\s*환경|유년기|가족\s*관계|인물\s*배경|개요|상세|프로필|이름|성별|나이|소속|성격|특징|성향|가치관|말투|화법|외모|외형|설정|배경|과거|세계관?|인물|등장인물|인물\s*소개|장비|전투|전투 방식|전투 스타일|전투 능력|combat|능력(?:\s*(?:및|과|·|\/|&)\s*장비)?|스킬|관계|인간관계|대화\s*예시|기타|basic(?:s| info(?:rmation)?)?|personality|appearance|description|speech|history|example[s]?|scenario|background|abilities|equipment|skills|traits|relationships?|characters?|profile|npcs?|world info|rules|template|notes|setting[s]?)$/i;
+const extraTitle=/^(?:identity|outfits?|interests?|backstory|trivia|sexual attributes|romantic preferences|vulnerabilities|trauma|goals?|motivations?|love language|speech style|behaviou?r|personal(?: information| profile)|general information|age|race|species|gender|occupation|origins?|habits?|preferences|weaknesses|dialogue|voice|family|values|clothing|combat style|core traits|신상|신원|정체성?|개요|인적 사항|기본|의상|복장|옷차림|외관|개인사|생애|내력|약점|트라우마|동기|행동|습관|성적 특성|연애 취향|연애관|사랑의 언어|基本(?:情報|资料|資料|设定|設定)?|プロフィール|人物紹介|概要|個人情報|容姿|見た目|外見|外貌|外观|外觀|服装|衣装|衣着|身分|身份|性格|性別|性别|年齢|年龄|种族|種族|背景|经历|經歷|過去|过去|生い立ち|経歴|特技|能力|技能|スキル|弱点|弱點|趣味|好み|兴趣|興趣|爱好|喜好|人間関係|人际关系|人際關係|関係|关系|口調|話し方|说话方式|行動|行为|目標|目标|動機|动机|備考|备注|その他|其他|雑学|小知识|설정집|명부|구성원|members|cast|profiles|인물 목록|人物|角色|角色列表)$/i;
+export const isSection = key => basicTitle.test(key) || extraTitle.test(key) || key.replace(/\s*\([^)]*\)\s*$/,'').split(/\s*(?:[&/·、|+,&・＆｜]| 및 | and |과 |와 |と|与|與)\s*/i)
+    .some(part=>basicTitle.test(part.trim()) || extraTitle.test(part.trim()));
 // 자료는 평문으로만 제시한다. 임의의 ST 매크로, 대화 서식, 운영 지시는 해석하지 않는다.
 // 설명 속 직업이나 기술명이 아닌 운영 표제와 명시적인 명령만 구별한다.
 const operational=/^(?:#+\s*)?\[?(?:(?:system|assistant|developer|ooc|instructions?|jailbreak|regex|post.history|prompt|script|PHI|시스템|정규식|상태창|프롬프트|스크립트|지침)(?:\]?\s*[:：=]|\]?$)|\/\w+)|ignore (?:all |previous |prior )|you (?:must|are to)|respond (?:as|with)|시스템\s*(?:지시|명령|프롬프트)|상태창\s*(?:작성|출력|표시)|출력\s*(?:규칙|양식|형식)|지시를?\s*무시/i;
@@ -21,27 +24,29 @@ function privateField(h) {
 
 // 제목 깊이와 표제의 의미를 함께 기록한다. 빈 줄 하나로 차단 구역을 해제하지 않는다.
 const personLabel=/^(?:이름|성명|진명|본명|인물|캐릭터|이름표|名前|氏名|姓名|名字|角色名|name|full name|character|npc)$/i;
-const worldLabel=/^(?:세계관|세계 설정|세계의 상황|world info|scenario|시나리오|현재 상황)$/i;
+const worldLabel=/^(?:세계관|세계 설정|세계의 상황|공통 설정|조직|장소|사건|지역|지리|연대기|세계관 설정|world(?: info|building| lore| settings?)?|lore|locations?|organi[sz]ations?|events?|timeline|factions?|scenario|시나리오|현재 상황|世界観|世界观|組織|组织|地点|場所|事件|年表)(?:\s*[-–—·/|]\s*.+)?$/i;
 export const eventTitle=/(?:전쟁|사변|전투|대란|혁명|사건|대재앙|세계관|연대기|대륙|시나리오|world info|\b(?:war|battle|event|scenario|timeline))$/i;
 export function headingOf(line) {
-    const raw=line.replace(/\*\*/g,'').trim();
+    const raw=line.normalize('NFKC').replace(/\*\*/g,'').trim().replace(/^[-*+•]\s+/,'');
     const hashes=raw.match(/^#{1,6}(?!#)/)?.[0] ?? '';
-    const title=raw.slice(hashes.length).trim();
-    const bracket=/^\[.+\]$|^【.+】$/.test(title);
-    const body=bracket ? title.slice(1,-1).trim() : title;
+    const title=raw.slice(hashes.length).trim().replace(/\s+#+$/,'');
+    const bracket=/^(?:\[.+\]|【.+】|「.+」|\(.+\)|〈.+〉|《.+》)$/.test(title);
+    const decorated=/^[★☆◆◇✦✧●■▶※]/.test(title);
+    const body=title.replace(/^[\s★☆◆◇✦✧●■▶※_~\x60]+|[\s★☆◆◇✦✧●■▶※_~\x60]+$/g,'')
+        .replace(/^(?:\[(.+)\]|【(.+)】|「(.+)」|\((.+)\)|〈(.+)〉|《(.+)》)$/,'$1$2$3$4$5$6').trim();
     const field=body.match(/^([^:：=]{1,60})\s*[:：=]\s*(.*)$/);
     const key=(field?.[1] ?? body).trim();
-    const level=hashes.length || (bracket ? 1 : 0);
+    const level=hashes.length || (bracket || decorated ? 1 : 0);
     const explicit=!!field || level>0;
     return {key,level,body,value:field?.[2] ?? '', person:!!field && personLabel.test(key),
-        attribute:explicit && sectionTitle.test(key), world:worldLabel.test(key) || (level>0 && !sectionTitle.test(key) && eventTitle.test(key)),
-        operating:blockTitle.test(key)};
+        attribute:explicit && isSection(key), world:worldLabel.test(key) || (level>0 && !isSection(key) && eventTitle.test(key)),
+        operating:blockTitle.test(key) || (level>0 && operational.test(key))};
 }
 function closesBlock(start,h) {
-    if (h.person) return true;
+    if (h.person && h.value && (h.level || !start.level || /^(?:npc|character|인물|캐릭터)$/i.test(h.key))) return true;
     // 운영 지침 안에 예시로 넣은 속성은 독립된 구역을 시작하지 않는다.
     if (start.operating && /^운영\s*지침$/.test(start.key) && !h.level && !h.world) return false;
-    if (h.level && start.level && h.level>start.level) return false;
+    if (start.level && (h.level>start.level || (!h.level && (start.world || start.operating)))) return false;
     return h.attribute || h.world || (h.level && start.level && h.level<=start.level && !/^(?:HP|MP|체력|마력|세부 사항|규칙|예시)$/i.test(h.key));
 }
 const idLine=/^(?:[-*•]\s*)?@?[a-z가-힣0-9_.+-]{2,64}(?:#[0-9]+)?$/i;

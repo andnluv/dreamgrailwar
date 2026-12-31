@@ -627,3 +627,32 @@ html:not([data-gw-me]) :is(.gw-profile,.custom-gw-profile) > :is(.gw-face-me,.cu
 #gw_bot .menu_button {max-width:100%; white-space:normal}
 #gw_bot button[data-act=confirm] {background:var(--w-key); color:var(--w-paper)}
 :is(.gw-profile,.custom-gw-profile):has([class*="gw-face-bot-"]) strong {overflow-wrap:anywhere; white-space:normal}
+
+/* 전쟁 설정 창의 세 가지 색상표를 그대로 사용한다. */
+#gw_camp:empty {display:none}
+.gw-camp,.gw-active-persona,#gw_bot .gw-conversion {background:var(--w-paper); border:1px solid var(--w-edge); padding:0 12px; border-radius:4px; overflow-wrap:anywhere}
+.gw-camp summary {cursor:pointer; padding:12px 0; color:var(--w-key); font-weight:700}
+.gw-camp details {border-top:1px solid var(--w-edge)}
+.gw-camp p {margin:0 0 10px; color:var(--w-dim); line-height:1.6}
+.gw-camp dl {display:grid; grid-template-columns:minmax(4.5em,22%) minmax(0,1fr); margin:6px 0 12px; gap:8px 12px; line-height:1.55}
+.gw-camp dt {font-weight:600; color:var(--w-dim)}
+.gw-camp dd {margin:0; white-space:pre-wrap}
+.gw-camp > small {display:block; padding-bottom:10px}
+.gw-active-persona {display:flex; gap:12px; align-items:center; padding-block:10px}
+.gw-active-persona b {display:block}
+.gw-camp img,.gw-active-persona img {width:72px; height:72px; object-fit:cover; border-radius:4px; object-position:50% 10%}
+.gw-active-persona img {width:48px; height:48px}
+#gw_bot .gw-conversion {white-space:pre-wrap; line-height:1.6; padding:10px; color:var(--w-key)}
+#gw_bot .gw-lore-scroll {max-height:38dvh; overflow:auto; border-block:1px solid var(--w-edge); margin-block:10px}
+#gw_bot .gw-lore-item {display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px; align-items:start; padding:10px 4px}
+#gw_bot .gw-lore-item + .gw-lore-item {border-top:1px solid var(--w-edge)}
+#gw_bot :is(.gw-lore-item,.gw-lore-use)[hidden] {display:none!important}
+#gw_bot .gw-lore-item summary {white-space:normal; overflow-wrap:anywhere; padding:0}
+#gw_bot .gw-lore-item pre {white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; max-height:none}
+#gw_bot .gw-lore-item input {min-width:18px; min-height:18px}
+#gw_bot .gw-lore-use label {display:block; padding:6px 0}
+#gw_bot .gw-lore-feedback {color:var(--w-red)}
+@media(max-width:480px) {
+    .gw-camp dl {grid-template-columns:minmax(0,1fr); gap:2px}
+    .gw-camp dd {margin-bottom:8px}
+}
