@@ -14,7 +14,7 @@ let turn = 0;
 
 /** 실리태번 내부 모듈은 버전마다 위치가 달라 있는 것만 읽는다 */
 let modules = null;
-async function currentAvatar() {
+export async function currentAvatar() {
     modules ??= Promise.all(['../../../personas.js', '../../../../script.js'].map(x => import(x).catch(() => null)));
     return (await modules).find(m => m?.user_avatar)?.user_avatar ?? null;
 }

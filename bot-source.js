@@ -1,4 +1,4 @@
-import { clean, cleanDialogue, documentRows, headingOf, eventTitle, sectionTitle, plain, speakerTag, narratedTurn } from './bot-document.js';
+import { clean, cleanDialogue, documentRows, headingOf, eventTitle, isSection, plain, speakerTag, narratedTurn } from './bot-document.js';
 import { resolveNames, relationParts, thirdPerson, mentionsPlayer } from './bot-relations.js';
 export { clean, plain } from './bot-document.js';
 export { firstMeeting } from './bot-relations.js';
@@ -36,122 +36,194 @@ export async function readBot(c, avatar, request = fetch) {
 
 export async function linkedLore(c, source, missing=[]) {
     if (!source.book) return source.embedded;
-    const out=new Map(source.embedded.map(e=>[JSON.stringify(e),e]));
+    const out=[...source.embedded];
     for (const name of source.books ?? [source.book]) {
         try {
             const book=await c.loadWorldInfo?.(name);
             if (!book) throw Error('로어북 조회 실패');
-            for (const entry of loreEntries(book)) out.set(JSON.stringify(entry),entry);
+            out.push(...loreEntries(book,name));
         } catch { missing.push(name); }
     }
-    return [...out.values()];
+    return out;
 }
 
-function loreEntries(book) {
-    return Object.values(book?.entries ?? {}).filter(e => e && !e.disable && e.enabled !== false && !e.extensions?.disabled)
-        .map(e => {
-            const title=clean(e.comment || e.name), text=clean(e.content);
-            const rawTitle=e.comment || e.name || '';
-            if (!text || (rawTitle && !title) || /규칙|템플릿|지침|운영\s*(?:규정|방법|수칙)|template|instruction/i.test(rawTitle)) return '';
-            if (eventTitle.test(title) || headingOf(title).world) return '';
-            const named=personLine(title);
-            const first=text.split('\n')[0];
-            const keys=[e.key,e.keys].flat().filter(k=>typeof k==='string');
-            const heading=personLine(first);
-            const titled=!!title && !profilesIn({fields:[text]}).length;
-            if (titled && named?.explicit) return title+'\n'+text;
-            // 평문 제목과 본문 주체가 일치하면 로어 인물 검색과 동일인 확인을 거친다.
-            if (titled && !named && personLine('이름: '+title) && first.startsWith(title) &&
-                /^(?:은|는|이|가|의)\s/.test(first.slice(title.length)))
-                return '이름: '+title+'\n'+text;
-            if (heading && !heading.explicit && [title,...keys].includes(heading.name)) return '이름: '+first.replace(/^#+\s*|^\[|\]$/g,'')+text.slice(first.length);
-            return titled ? {title,text} : text;
-        }).filter(Boolean);
+function loreEntries(book,origin='내장 로어북') {
+    return Object.entries(book?.entries ?? {}).flatMap(([index,e])=>{
+        if (!e || e.disable || e.enabled===false || e.extensions?.disabled) return [];
+        const raw=e.comment || e.name || '', title=clean(raw), text=clean(e.content);
+        if (!text || (raw && !title) || /규칙|템플릿|지침|운영\s*(?:규정|방법|수칙)|template|instruction/i.test(raw)) return [];
+        const keys=[...new Set([e.key,e.keys].flat().map(plain).filter(Boolean))];
+        return [{book:origin==='내장 로어북' && book.name ? origin+' · '+book.name : origin,
+            uid:e.uid ?? e.id ?? index,title,text,keys}];
+    });
 }
 
+export const identityLabels = {
+    basic:'기본 정보', look:'외형·복장', nature:'성격·가치관·기호·결점', past:'출생·과거·경력',
+    ability:'고유 능력·신체 특성·장비', speech:'말투·호칭·대사 예시', choices:'상황별 판단과 행동', other:'기타 원본 설정',
+};
 const groups = [
-    ['speech',/말투|호칭|일인칭|존댓말|반말|speech|voice|어미|화법/i],
-    ['look',/턱\s*라인|얼굴형|눈동자|피부|외형|외모|생김새|차림|머리카락|appearance|looks/i],
-    ['past',/과거|배경|출신|출생|이력|background|history/i],
-    ['ability',/검술|쌍검|마법에|장비|능력|특기|기술|ability|equipment|power/i],
-    ['choices',/하면|을 때|라면|선택|거절|판단|행동|when |if /i],
+    ['speech',/말투|호칭|일인칭|존댓말|반말|대사|speech|voice|dialogue|quotes?|speaking|어미|화법|口調|話し方|说话/i],
+    ['past',/과거|배경|출신|출생|경력|이력|태어|생애|가문|background|history|backstory|origin|born|birth|career|past|背景|経歴|过去|過去|经历/i],
+    ['ability',/신체.{0,3}특성|검술|쌍검|마법에|장비|능력|특기|기술|무기|법보|스킬|abilit|equipment|power|weapons?|skills?|physical traits|artifact|能力|装備|技能|武器/i],
+    ['look',/신장|^키$|턱\s*라인|얼굴|눈동자|^눈$|피부|체격|체형|외형|외모|생김새|차림|머리|복장|의상|장신구|appearance|looks|height|hair|eyes?|face|build|body|outfit|clothing|accessor|外見|外貌|服装|衣装/i],
+    ['choices',/하면|을 때|라면|선택|거절|판단|행동|when |if |behaviou?r|decisions?|actions?|行動|行为/i],
+    ['nature',/성격|가치관|선호|취미|관심사|기호|취향|결점|좋아|싫어|personality|likes|hobbies|interests?|preferences?|values?|flaws?|性格|趣味|兴趣/i],
+    ['basic',/이름|연령|나이|성별|종족|혈통|직업|거주|소속|신분|기본|정체|인적 사항|identity|basics?|profile|gender|species|occupation|residen|affiliation|\b(?:name|age|sex|race|job|address)\b|基本|年齢|年龄|性別|性别/i],
 ];
-export const identityLabels = { nature:'성격·가치관·결점', speech:'말투·호칭·대사 예시', choices:'상황별 판단과 행동', look:'외형', past:'과거와 배경', ability:'고유 능력·장비' };
+const category=s=>groups.find(([,re])=>re.test(s))?.[0];
 // 이름이 같은 구역도 합치지 않는다. 구역 번호는 편집 중에만 사용한다.
 const realName=/^(?:#+\s*)?(?:진명|본명|本名|real name|true name)\s*[:：=–—-]/i;
-function settingRow(line) {
-    const pair=line.match(/^(?:#+\s*|\[)([^:：\]]+)\s*[:：]\s*(.+?)\]?$/);
-    return pair && sectionTitle.test(pair[1].trim()) ? pair[1].trim()+': '+pair[2] : line;
-}
 function personLine(line) {
     const s=line.replace(/\*\*/g,'').replace(/^(?:[-+*]|\d+[.)])\s+/,'').trim();
-    const head=s.replace(/^#{1,6}\s*/, '').replace(/^\[((?:character|char|npc|캐릭터|인물|人物|角色)\s*[:：][^\]]+)\]$/i,'$1');
+    const h=headingOf(s), head=h.body;
     const labelled=head.match(/^(?:(?:이름|성명|진명|본명|名前|本名|氏名|real name|true name|캐릭터\s*이름|(?:full\s+)?name|姓名|名字|角色名|(?:npc|character)\s+name)\s*(?:[:：=]|[-–—])|(?:등장인물|인물|캐릭터|npc|char|character|人物|角色)\s*[-–—:：]|\[(?:npc|인물|캐릭터|character|人物|角色)\])\s*(.+)$/i);
     const roster=head.match(/^([^:：]{1,48})[:：]\s*(\d{1,3}\+?\s*(?:세)?\s*\/\s*(?:남성?|여성?|male|female|男|女).*)$/i);
-    const title=s.replace(/^【(.+)】$/,'[$1]').match(/^#{1,6}\s+([^:#]+)$|^\[([^\]]+)\]$/);
-    const raw=labelled?.[1] || roster?.[1] || title?.[1] || title?.[2];
+    const raw=labelled?.[1] || roster?.[1] || (h.level && !h.world && !h.attribute && head);
     if (!raw) return;
     const [first,...detail]=raw.split(/\s+[-–—]\s+|[,;|]\s*/).map(x=>x.trim());
     const pair=first.match(/^(.+?)\s*[(（]([^()（）]{1,30})[)）]$/);
     const alias=pair && !/버전|시절|version|mode|폼|\d+세/i.test(pair[2]) ? pair[2] : '';
     const name=alias ? pair[1].trim() : first;
     if (/^(?:미상|불명|미정|없음|unknown|none)$/i.test(name) || /[.!?。]$/.test(name)) return;
-    if (!name || (!labelled && eventTitle.test(name)) || name.length>60 || sectionTitle.test(name) || /[{}<>:：]|규칙|템플릿|지침|가이드|출력|작성법|주의사항|명단|설명서/.test(name)) return;
+    if (!name || (!labelled && eventTitle.test(name)) || name.length>60 || isSection(name) || headingOf(name).world || /[{}<>:：]|규칙|템플릿|지침|가이드|출력|작성법|주의사항|명단|설명서/.test(name)) return;
     return {name, alias, text:roster?.[2] || detail.join(' '), explicit:!!(labelled||roster)};
 }
-export function profilesIn(source) {
-    const out=[];
-    for (const [index,field] of source.fields.slice(0,2).entries()) {
-        let active, group=false;
-        for (const {text:row,h,world} of documentRows(field)) {
-            if (world) {
-                // 다인 카드에서 선택한 구역만 다시 읽을 때도 세계관 경계를 잃지 않는다.
-                if (active) active.rows.push(row);
-                continue;
+const groupTitle=/^(?:등장인물|인물 소개|인물 목록|구성원|characters|members|npcs|cast|profiles|角色列表)$/i;
+const profileHint=/^(?:이름|나이|성별|종족|직업|소속|성격|말투|외형|외모|능력|기본 정보|name|gender|age|occupation|species|appearance|personality|identity|basics|profile|性格|年齢|年龄|性別|性别)$/i;
+const nameShape=/^(?:[A-Z]|Character [\p{L}\d_-]+|[가-힣]{2,6}|[一-龥ぁ-んァ-ヶ]{1,10}|[A-Z][a-z'-]+(?: [A-Z][a-z'-]+){0,2})$/u;
+function metaName(value) {
+    if (!value) return;
+    const head=personLine(value);
+    if (head) return head;
+    const plainName=personLine('이름: '+value);
+    if (plainName) return {...plainName,explicit:false};
+}
+const sameName=(a,b)=>a && b && formKey(a)===formKey(b);
+
+// 한 번 정한 구역 경계를 후보·보충·추출에 공통으로 쓴다. 미지정 구역은 편집 중 확인용으로만 남긴다.
+function splitDocument(text,index,{title='',keys=[]}={}) {
+    const rows=[...documentRows(text)];
+    const people=[], world=[], loose=[];
+    const meta=headingOf(title);
+    const common=meta.world || eventTitle.test(title) ||
+        /^(?:세계관|조직|장소|지역|사건|world|location|organi[sz]ation|event|faction|世界観|世界观|組織|组织)(?:\s|[:：|/·-])/i.test(meta.body);
+    const named=common || groupTitle.test(meta.key) ? null : metaName(title);
+    const hints=new Set(keys.map(formKey));
+    let groupDepth=null, memberList=false;
+    for (const r of rows) {
+        r.group=groupTitle.test(r.h.key) && !r.h.value;
+        if (r.group) {
+            groupDepth=r.h.level;
+            memberList=true;
+        } else if (r.world || r.h.level || r.h.attribute && !r.h.value) {
+            memberList=false;
+            if (r.world || r.h.level<=groupDepth) groupDepth=null;
+        }
+        const member=memberList && !r.h.attribute && r.text.match(/^(?:[-*+]|\d+[.)])\s+([^:：]{2,32}?)\s*(?:[:：]|\s+[-–—]\s+)\s*(.+)$/);
+        r.head=r.world || r.group ? null : personLine(r.text) || (member && personLine('이름: '+member[1]+' — '+member[2]));
+        if (r.head && !r.head.explicit && r.h.value) r.head=null;
+        r.inGroup=groupDepth!==null;
+        r.inlineWorld=r.h.world && !r.h.level && !!r.h.value;
+    }
+    const evidence=rows.some(r=>!r.world && (r.h.attribute || r.h.value && category(r.h.key)));
+    const first=rows.find(r=>!r.world);
+    const keyNames=keys.filter(k=>nameShape.test(k) && metaName(k) && !groupTitle.test(k));
+    const titleMatch=named && (hints.has(formKey(named.name)) || named.explicit ||
+        first?.text.startsWith(named.name) && /^(?:은|는|이|가|의)\s/.test(first.text.slice(named.name.length)));
+    const fallback=titleMatch || (evidence && named && nameShape.test(named.name) && !first?.head) ? named :
+        evidence && keyNames.length===1 && (!named || rows.some(r=>r.text.includes(keyNames[0]))) ? metaName(keyNames[0]) : null;
+    let active, uncertain=false;
+    function begin(head,level) {
+        active={name:head.name,index,level,rows:[],aliases:[],explicit:head.explicit,hasRealName:false};
+        people.push(active);
+        uncertain=false;
+    }
+    // 제목/키워드는 본문에 명시한 이름보다 우선하지 않는다.
+    if (!common && fallback && !rows.some(r=>!r.world && (r.head?.explicit || r.group)) &&
+        (!first?.head || !sameName(first.head.name,fallback.name) && !rows.some(r=>r.head && sameName(r.head.name,fallback.name)) &&
+            !rows.some((r,i)=>r.head && rows[i+1]?.h.level>r.h.level))) begin(fallback,0);
+    for (const [i,r] of rows.entries()) {
+        const {text:line,h,head}=r;
+        if (r.world || (common && !active && !r.inGroup && !(head?.explicit && /^(?:인물|캐릭터|npc|character|人物|角色)$/i.test(h.key)))) {
+            if (!r.inlineWorld) active=null;
+            world.push(line); continue;
+        }
+        if (r.group) { active=null; continue; }
+        if (active?.grouped && !r.inGroup) active=null;
+        let start=!!head;
+        if (head && !head.explicit) {
+            const next=rows[i+1];
+            const match=sameName(head.name,named?.name) || hints.has(formKey(head.name));
+            const nested=next?.h.level>h.level;
+            const facts=next && !next.world && (next.h.attribute || profileHint.test(next.h.key) || next.text.includes(head.name));
+            const sibling=active && h.level && (!active.level || h.level===active.level);
+            const repeated=sibling && facts && active.rows.some(v=>headingOf(v).key===next.h.key);
+            // 임의의 소제목도 보존한다. 같은 깊이에서는 반복되는 시트 구조와 이름 단서를 함께 본다.
+            const root=!active && (r===first || r.inGroup || rows[i-1]?.world);
+            const pair=next?.head?.explicit && sameName(next.head.name,head.name);
+            const isChild=active?.level && h.level>active.level;
+            const parallel=sibling && active.rows.some(v=>headingOf(v).level>h.level);
+            const shortProfiles=sibling && !evidence && next && !next.h.level && !next.world &&
+                active.rows.length && active.rows.every(v=>!headingOf(v).level) &&
+                nameShape.test(active.name) && nameShape.test(head.name) && !head.name.includes(' ');
+            // 서로 다른 속성을 쓰더라도 양쪽 모두 키와 값으로 작성한 시트이면 경계를 유지한다.
+            const properties=sibling && next?.h.value && (facts || category(next.h.key)) && active.rows.some(v=>{
+                const field=headingOf(v);
+                return field.value && (field.attribute || category(field.key));
+            });
+            start=pair || !isChild && (
+                match || r.inGroup && (!active || sibling) ||
+                root && (facts || nested || evidence || next && nameShape.test(head.name)) ||
+                sibling && (shortProfiles || repeated || (properties || nested && (parallel || !active.level)) && nameShape.test(head.name) || sameName(active.name,head.name))
+            );
+            // 독립 인물일 수도 있는 짧은 동급 표제는 사용자 확인으로 넘긴다.
+            if (!start && sibling && active.rows.length && !head.name.includes(' ') &&
+                nameShape.test(head.name) && nameShape.test(active.name) &&
+                (!evidence || parallel || next?.h.level===h.level && next.h.attribute || next?.text.startsWith(head.name))) uncertain=true;
+        }
+        if (start) {
+            if (!active && !people.length && loose.length && loose.every(v=>headingOf(v).attribute)) {
+                begin(head,h.level);
+                active.rows.push(...loose.splice(0));
+                active.explicit=false;
             }
-            if (/^(?:#+\s*|\[)?(?:등장인물|인물 소개|구성원|characters|members|npcs)\]?\s*[:：]?$/i.test(row)) {
-                group=true; active=null; continue;
+            if (active && !active.hasRealName && realName.test(line) && (!active.rows.length || !h.level)) {
+                active.hasRealName=true;
+                active.aliases.push(head.name);
+            } else {
+                const repeated=active && sameName(head.name,active.name) && head.explicit && !active.explicit &&
+                    !active.rows.some(v=>headingOf(v).level && headingOf(v).key===rows[i+1]?.h.key) &&
+                    (active.rows.every(v=>headingOf(v).level || headingOf(v).value) ||
+                        !h.level && active.rows.some(v=>/^(?:identity|basics?|profile|기본 정보|신상)$/i.test(headingOf(v).key))) && !(head.alias && active.aliases.length && !active.aliases.includes(head.alias));
+                if (!repeated) begin(head,h.level);
+                active.explicit ||= head.explicit;
+                active.hasRealName=realName.test(line);
             }
-            const member=group && row.match(/^(?:[-*+]|\d+[.)])\s+([^:：]{2,32}?)\s*(?:[:：]|\s+[-–—]\s+)\s*(.+)$/);
-            const head=personLine(row) || (member && personLine('이름: '+member[1]+' — '+member[2]));
-            // 이름 표제보다 깊은 일반 소제목은 하위 정보다. 명시한 인물 표제는 깊이에 관계없이 분리한다.
-            if (active && active.level>0 && h.level>active.level && head && !head.explicit && !head.alias && !group &&
-                !/^[가-힣]{1,5}$|^[一-龥ぁ-んァ-ヶ]{1,12}$|^[A-Z][a-zA-Z'-]{1,29}(?: [A-Z][a-zA-Z'-]{1,29})?$/.test(head.name)) {
-                if (head.text) active.rows.push(head.text);
-                continue;
-            }
-            if (head) {
-                // 명시적인 진명·본명 필드만 연결한다. 반복, 독립 소제목, 다른 후보와 겹친 별칭은 구별한다.
-                if (active && !active.hasRealName && realName.test(row) && (!active.rows.length || !h.level)) {
-                    active.hasRealName=true;
-                    active.aliases.push(head.name);
-                    if (head.alias) active.aliases.push(head.alias);
-                    if (head.text) active.rows.push(head.text);
-                    continue;
-                }
-                // 명시적 이름이 반복되면 본문이 비어도 별도 후보로 둔다. 제목과 바로 아래 이름 표기는 한 구역이다.
-                const conflict=head.alias && active?.aliases.length && !active.aliases.some(a=>formKey(a)===formKey(head.alias));
-                if (!active || head.name!==active.name || active.rows.length || (head.explicit && active.explicit) || conflict) {
-                    active={name:head.name,index,level:h.level,rows:[],aliases:[],explicit:head.explicit,hasRealName:realName.test(row)};
-                    out.push(active);
-                } else active.explicit ||= head.explicit;
-                if (head.alias) active.aliases.push(head.alias);
-                if (head.text) active.rows.push(head.text);
-            } else if (active && row) {
-                const alias=row.match(/^(?:[-*]\s*)?(?:별명|별칭|통칭|이명|표자|자|字|호|alias(?:es)?|nicknames?|aka)\s*[:：=]\s*(.+)$/i);
-                if (alias) active.aliases.push(...alias[1].split(/[,、/|]/).map(x=>x.trim()));
-                else {
-                    const value=settingRow(row);
-                    const heading=value.replace(/^#+\s*|^\[|\]$/g,'');
-                    if (!/^(?:#|\[)/.test(value) || sectionTitle.test(heading))
-                        active.rows.push(value);
-                }
-            }
+            active.grouped=r.inGroup;
+            if (head.alias) active.aliases.push(head.alias);
+            if (head.text) active.rows.push(head.text);
+        } else if (!active || uncertain) loose.push(line);
+        else {
+            const alias=line.match(/^(?:[-*]\s*)?(?:별명|별칭|통칭|이명|표자|자|字|호|alias(?:es)?|nicknames?|aka)\s*[:：=]\s*(.+)$/i);
+            if (alias) active.aliases.push(...alias[1].split(/[,、/|]/).map(x=>x.trim()));
+            else active.rows.push(line);
         }
     }
-    const found=out.filter(p=>p.explicit || p.rows.some(s=>/성격|나이|외모|말투|능력|성별|출신|외형|[0-9]세|age|sex|gender|personality|appearance|speech/i.test(s) || s.includes(p.name)) || out.length>1 && (p.rows.length || p.aliases.length));
-    return distinctAliases(found);
+    return {people,world,loose};
 }
+export function profilesIn(source) {
+    return distinctAliases(source.fields.slice(0,2).flatMap((field,i)=>splitDocument(field,i).people));
+}
+function loreParts(item,index) {
+    const {title='',book='로어북',uid=index,keys=[]}=item;
+    const parts=splitDocument(item.text ?? item,0,{title,keys});
+    const origin=book+' #'+(index+1)+(title?' · '+title:'');
+    const id=JSON.stringify([book,uid]);
+    const people=distinctAliases(parts.people).map((p,i)=>({...p,origin,lore:true,id:id+'/'+i}));
+    return {...parts,people,keys,origin,id,title};
+}
+
 export const formKey=s=>s.normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
 export function distinctAliases(found) {
     const seen=new Map();
@@ -163,7 +235,7 @@ export function peopleIn(source) {
 }
 export function personOptions(source,lore=[]) {
     const card=profilesIn(source).map(p=>({...p,origin:p.index===0?'카드 설명':'성격'}));
-    const books=lore.flatMap((field,i)=>profilesIn({fields:[field.text ?? field]}).map(p=>({...p,origin:'로어 '+(i+1),lore:true})));
+    const books=lore.flatMap((item,i)=>loreParts(item,i).people);
     return distinctAliases([...card,...books]);
 }
 
@@ -185,32 +257,47 @@ export function personSource(source,options,person) {
     const ambiguous=options.some(p=>p!==person && formKey(p.name)===formKey(person.name));
     const multi=person.lore || options.filter(p=>!p.lore).length>1;
     const fields=multi ? [person.rows.join('\n'),'',source.fields[2]] : [...source.fields];
+    if (!multi) fields[person.index]=person.rows.join('\n');
     const others=options.filter(p=>p!==person).flatMap(p=>[p.name,...p.aliases]);
     const supplements=multi ? optionalFields(source,options,person) : [];
-    return {fields,scoped:true,profileIndex:multi ? 0 : person.index,multi,ambiguous,aliases:person.aliases,others,supplements};
+    const review=person.lore ? [] : splitDocument(source.fields[person.index],person.index).loose;
+    return {fields,review,scoped:true,profileIndex:multi ? 0 : person.index,multi,ambiguous,aliases:person.aliases,others,supplements};
 }
 
-// 로어 항목은 표시하기 전에 인물별로 나눈다. 제목이 있는 구역은 사용자의 동일 인물 확인이 필요하다.
+export const loreLabels={person:'인물 설정',related:'관련 설정·관계',world:'공통 설정',other:'기타·미분류'};
 export function loreOptions(entries,who,aliases=[]) {
-    const accepted=new Set([who,...aliases].map(formKey));
-    return entries.flatMap((item,entry)=>{
-        const text=item.text ?? item;
-        const parts=profilesIn({fields:[text]});
-        const label='로어 '+(entry+1)+(item.title ? ' · '+item.title : '');
-        if (!parts.length) return [{entry,label,text:clean(text),named:!!item.title}];
-        return parts.flatMap((p,i)=>{
-            if (!accepted.has(formKey(p.name)) || !p.rows.length) return [];
-            const others=parts.filter(q=>q!==p).flatMap(q=>[q.name,...q.aliases]);
-            return [{entry,label:label+' · '+p.name+' #'+(i+1),text:p.rows.join('\n'),named:true,others}];
-        });
+    const names=[who,...aliases].map(formKey).filter(Boolean);
+    const options=entries.flatMap((item,entry)=>{
+        const {people,world,loose,keys,origin,id}=loreParts(item,entry);
+        const result=[];
+        function add(rows,kind,key,person) {
+            if (!rows.length) return;
+            const text=rows.join('\n');
+            const search=formKey([origin,...keys,person?.name,text].join(' '));
+            const related=names.some(n=>(person ? formKey(text) : search).includes(n));
+            if (kind==='other' && related) kind='related';
+            const label=origin+(person ? ' · '+person.name+' #'+(people.indexOf(person)+1) : '');
+            const others=people.filter(p=>p!==person).flatMap(p=>[p.name,...p.aliases]);
+            result.push({entry,id:key,kind,label,text,keys,search,named:kind!=='world',person:person?.name,others});
+        }
+        for (const p of people) {
+            const match=[p.name,...p.aliases].some(n=>names.includes(formKey(n)));
+            add(p.rows,match?'person':'other',p.id,p);
+        }
+        add(world,'world',id+'/world');
+        add(loose,'other',id+'/loose');
+        return result;
     });
+    const order=Object.keys(loreLabels);
+    return options.sort((a,b)=>order.indexOf(a.kind)-order.indexOf(b.kind));
 }
+
 // 인물 표제가 없는 칸에서는 다른 이름으로 시작하는 서술을 자동으로 귀속하지 않는다.
 function uncertainSubject(text,names,user) {
     const lead=text.match(/^([가-힣]{2,5}|[A-Z][A-Za-z'-]{1,29})(이|가|은|는|의)\s+(.+)$/);
     if (!lead) return false;
     const [,name,particle,predicate]=lead;
-    if (names.has(formKey(name)) || name===user || mentionsPlayer(text.split(/\s+/,1)[0],user) || sectionTitle.test(name)) return false;
+    if (names.has(formKey(name)) || name===user || mentionsPlayer(text.split(/\s+/,1)[0],user) || isSection(name)) return false;
     if (/^(?:그녀|자신|본인|그들|우리|우린|당신|유저|플레이어|사용자)$/.test(name)) return false;
     // ‘당신에게는’, ‘처음에는’처럼 대상이나 상황에 붙은 보조사를 주어로 읽지 않는다.
     if (/^(?:은|는)$/.test(particle) && /(?:에게|한테|에|에서|과|와|부터|까지|보다|때|처럼|만)$/.test(name)) return false;
@@ -232,6 +319,7 @@ function* fieldRows(field,example) {
     for (const text of cleanDialogue(field).split('\n')) if (text) yield {text};
 }
 export function extract(source, who, user, lore = [], people = peopleIn(source), review = []) {
+    review.push(...(source.review ?? []));
     const buckets = Object.fromEntries([...Object.keys(identityLabels),'relation'].map(k => [k,[]]));
     const custom=!!source.custom || (!source.scoped && (people.length ? !people.includes(who) : source.name!==undefined && (!source.name || source.name!==who)));
     const multi=custom || (source.multi ?? (people.length>1));
@@ -239,17 +327,19 @@ export function extract(source, who, user, lore = [], people = peopleIn(source),
     const speakers=new Set((source.ambiguous ? source.aliases : [who,...(source.aliases??[])]).map(formKey));
     const names=new Set([who,...(source.aliases??[])].map(formKey));
     for (const [i,field] of [...source.fields,...lore].entries()) {
-        if (i>=3 && field?.title) { review.push(clean(field.text)); continue; }
+        if (i>=3 && typeof field!=='string') { review.push(clean(field?.text)); continue; }
         const example=i===2;
-        const sections=new Set(example ? [] : profilesIn({fields:[field]}).map(x=>x.name));
-        // 이름만으로 로어의 여러 구역을 합치지 않는다. 명시적으로 선택한 구역은 별도 필드로 받는다.
-        if (i>=3 && sections.size) { review.push(clean(field)); continue; }
-        let topic='';
-        let active=(i<2 && source.scoped) || (!multi && !sections.size), speaker='', privateTurn=false;
-        for (const entry of fieldRows(field,example)) {
+        const sections=example || source.scoped ? [] : splitDocument(field,i).people;
+        // 이미 선택한 구역은 다시 인물로 분할하지 않는다.
+        if (i>=3 && sections.length) { review.push(clean(field)); continue; }
+        const matches=sections.filter(p=>sameName(p.name,who));
+        if (sections.length && matches.length!==1) { review.push(clean(field)); continue; }
+        const selected=matches.length ? matches[0].rows.join('\n') : field;
+        const headings=[];
+        let speaker='', privateTurn=false, topic='', section='';
+        for (const entry of fieldRows(selected,example)) {
             let row=entry.text;
-            if (entry.h && (entry.h.level || entry.h.attribute || entry.h.person || entry.world || /^[^:：]{1,30}[:：]/.test(row)))
-                topic=!entry.h.value && /^(?:취미|관심사|선호|좋아하는\s*것|싫어하는\s*것|likes|dislikes|hobbies)$/i.test(entry.h.key) ? entry.h.key : '';
+            let attribute='';
             if (entry.world) {
                 if (entry.h.value || !entry.h.world) review.push(row);
                 continue;
@@ -275,22 +365,22 @@ export function extract(source, who, user, lore = [], people = peopleIn(source),
                 }
             } else {
                 if (/^(?:별명|별칭|통칭|이명|표자|자|字|호|aliases?|alias|nicknames?|aka)\s*[:：=]/i.test(row)) continue;
-                row=settingRow(row);
-                const member=row.match(/^(?:[-*+]|\d+[.)])\s+([^:：]{2,32}?)\s*(?:[:：]|\s+[-–—]\s+)\s*(.+)$/);
-                const head=personLine(row) || (member && sections.has(member[1]) && {name:member[1],text:member[2]});
-                if (head && realName.test(row) && !sections.has(head.name)) {
-                    if (!head.text) continue;
-                    row=head.text;
-                }
-                if (head && sections.has(head.name)) {
-                    active=head.name===who;
-                    if (!active || !head.text) continue;
-                    row=head.text;
-                }
-                if (/^(?:#+\s*|\[)[^:：]+$/.test(row)) continue;
-                if (!active && (sections.size || !row.startsWith(who))) {
-                    if (!sections.size) review.push(row);
+                const h=entry.h;
+                if (!h.value && (h.level || h.attribute || /^\*\*[^*]+\*\*:?$/.test(row))) {
+                    const level=h.level || 7;
+                    while (headings.length && headings.at(-1).level>=level) headings.pop();
+                    headings.push({level,key:h.key});
+                    topic=headings.map(x=>x.key).join(' / ');
+                    section=category(h.key) || (headings.length>1 && category(headings.at(-2).key)) || 'other';
                     continue;
+                }
+                if (h.value) {
+                    attribute=category(h.key);
+                    if (h.level && h.level<=(headings.at(-1)?.level ?? 0)) { headings.length=0; topic=section=''; }
+                    row=h.body;
+                }
+                if (!source.scoped && !sections.length && multi && !row.startsWith(who)) {
+                    review.push(row); continue;
                 }
             }
             if (custom && !example) continue;
@@ -312,12 +402,50 @@ export function extract(source, who, user, lore = [], people = peopleIn(source),
                 if (!value) continue;
                 const related=privateTurn || part.kind==='bond';
                 if (example && related) privateTurn=true;
-                const key=related ? 'relation' : example ? 'speech' : groups.find(([,re])=>re.test(sentence))?.[0] ?? 'nature';
-                buckets[key].push(topic && !related ? topic+': '+value : value);
+                const key=related ? 'relation' : example ? 'speech' : attribute || (section!=='other' && section) || category(sentence) || 'other';
+                buckets[key].push(topic && !related ? plain(resolveNames(topic,who,user))+': '+value : value);
             }
         }
     }
     return Object.fromEntries(Object.entries(buckets).map(([k,v]) => [k, [...new Set(v)].join('\n')]));
+}
+
+// 편집본에 실제로 남은 자료만 사용 처리한다. 원문과 ID는 전쟁에 저장하지 않는다.
+export function appendSections(editor,items,people=[],review=[]) {
+    const {profile,playerName,aliases}=editor;
+    const used=new Set(editor.used);
+    let count=0;
+    function merge(obj,key,text) {
+        if (!text) return false;
+        const lines=new Set((obj[key] || '').split('\n').filter(Boolean));
+        const size=lines.size;
+        for (const line of text.split('\n')) if (line.trim()) lines.add(line);
+        if (lines.size===size) return false;
+        obj[key]=[...lines].join('\n');
+        return true;
+    }
+    for (const item of items) {
+        if (item.id && used.has(item.id)) continue;
+        let added=false;
+        if (item.background) {
+            // 다른 사람의 배경에서 같은 문장이 반복되더라도 귀속 정보를 잃지 않는다.
+            const text=clean(item.text);
+            if (!text) continue;
+            const lines=item.person ? text.split('\n').map(line=>item.person+' · '+line).join('\n') : text;
+            added=merge(editor,'background',lines);
+        } else {
+            const scoped={fields:[item.text,'',''],scoped:true,aliases,others:item.others};
+            const {relation,...core}=extract(scoped,profile.name,playerName,[],people,review);
+            added=merge(editor,'relation',relation);
+            for (const [key,v] of Object.entries(core)) if (merge(editor.identity,key,v)) added=true;
+        }
+        if (!added) continue;
+        count++;
+        if (item.id) used.add(item.id);
+    }
+    editor.used=[...used];
+    if (count && editor.adapted) editor.reviewAdaptation=true;
+    return count;
 }
 
 // 긴 원문은 별도 보존한다. 정해진 토큰 수에서 자르지 않고 말투와 상황별 선택이 담긴 문장을 우선한다.

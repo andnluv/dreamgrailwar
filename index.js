@@ -9,12 +9,14 @@ import { WAR_TYPES, isOutsider } from './special.js';
 import { KEYWORDS, prepare, prepareWarnings, resummon, start, servantPool } from './summon.js';
 import { parseChoice, processInput, undoTurn, upgrade } from './loop.js';
 import { buildPanel, epiloguePrompt, stripNotes, GW_OPEN, PANEL_RE, SCENES_RE } from './panel.js';
-import { CLASS_HELP, MAX_SKILLS, STATS, STORY, draftPersona, friendlyError, putSummary, recommendedStats, storyOf } from './persona.js';
+import { CLASS_HELP, MAX_SKILLS, STATS, STORY, draftPersona, personaSource, MODES, modeHelp, modeName, friendlyError, putSummary, recommendedStats, storyOf } from './persona.js';
 
 import { bindEmblems, loadPanelStyle, loadWindowFonts, watchTranslatedPanels } from './display.js';
-import { MINE_HTML, myPicture, startMine } from './mine.js';
+import { MINE_HTML, currentAvatar, myPicture, startMine } from './mine.js';
 import { openRecap, watchRecapButton } from './recap-card.js';
 import { bindWindow, group, row, toggle, windowHtml } from './window.js';
+import { modelName, diagnostic } from './draft-response.js';
+import { campDetails } from './camp-details.js';
 import { partnerEditor } from './partner-ui.js';
 import { displayPicture } from './bot-source.js';
 import { fillInput, watchChoices } from './choose.js';
@@ -172,6 +174,7 @@ function renderRoster() {
     const st = isActiveCard() ? getState() : null;
     renderSteps();
     const el = $('#gw_roster');
+    $('#gw_camp').html(campDetails(st));
     $('#gw_war_btns').toggle(!!st);
     $('#gw_btn_recap').toggle(!!st?.war?.ended);
     syncRecapButton();
@@ -462,7 +465,7 @@ const RANGE_HELP = { person: '한 명', army: '여러 명', fortress: '성이나
 const SKILL_ROWS = Array.from({ length: MAX_SKILLS }, (_, i) => i);
 // 이야기용 칸. 두 종류가 함께 쓰는 칸은 한 번만 만든다
 const STORY_KEYS = [...new Set(Object.values(STORY).flat().map(x => x[0]))];
-const AI_HINT = '지금 연결된 AI가 아래 칸을 모두 채웁니다. 설정에 없는 내용은 지어내니 저장하기 전에 확인하세요.';
+const AI_HINT = '지금 연결된 AI가 아래 칸을 모두 채웁니다. 원전과 전쟁용 각색을 저장 전에 확인하세요.';
 
 function readPersona() {
     const type = $('#gw_p_type').val();
@@ -521,6 +524,7 @@ function checkPersona() {
 
 function togglePersonaType() {
     const m = $('#gw_p_type').val() === 'master';
+    $('#gw_p_ai_class').closest('label').toggle(!m);
     $('#gw_p_servant').toggle(!m); $('#gw_p_master').toggle(m);
     const cells = STORY[m ? 'master' : 'servant'];
     STORY_KEYS.forEach(k => {
@@ -560,8 +564,17 @@ function mountPersona() {
     ${group('내 캐릭터', '아래를 직접 적거나 AI에게 맡깁니다', `
       ${row({ id: 'gw_p_type', label: '종류', note: '전쟁 탭의 내 역할과 함께 바뀝니다. 적던 내용은 종류마다 그대로 남습니다.',
         body: '<select id="gw_p_type" class="text_pole"><option value="servant">서번트 · 직접 싸우는 영웅</option><option value="master">마스터 · 서번트를 부리는 마술사</option></select>' })}
+      <div class="gw-opt gw-opt-wide">
+        <label>AI 변환 방식${sel('gw_p_mode', MODES, 'preserve', 'AI 변환 방식')}</label>
+        <label>AI 클래스${sel('gw_p_ai_class',[['','자동 판정'],...[...REGULAR,...OUTSIDER].map(k=>[k,clsKo(k)])],'','AI 클래스')}</label>
+        <small>${modeHelp} 현재 페르소나와 아래 직접 입력에 적용됩니다.</small>
+        <div class="gw-active-persona"><img alt="" hidden><div><small>현재 SillyTavern 페르소나</small><b></b></div></div>
+        <div class="gw-p-line"><button id="gw_p_current" type="button" class="menu_button">현재 페르소나로 AI 변환</button></div>
+        <small>현재 이름과 설명을 연결된 모델에 보냅니다. 기존 성배전쟁 설정 블록은 제외하며 결과는 편집기에만 채웁니다.</small>
+      </div>
       <div class="gw-opt gw-opt-wide gw-p-ai">
         <label for="gw_p_concept"><b>한 줄 콘셉트나 긴 설정으로 AI가 채우기</b></label>
+        <label>입력 종류${sel('gw_p_input_kind',[['auto','자동 구분'],['profile','기존 설정 변환'],['create','신규 창작']],'auto','입력 종류')}</label>
         <textarea id="gw_p_concept" class="text_pole" rows="3"></textarea>
         <div class="gw-p-line"><button id="gw_p_draft" type="button" class="menu_button"><i class="fa-solid fa-wand-magic-sparkles"></i> <span>채우기</span></button><button id="gw_p_undo" type="button" class="menu_button" style="display:none">채우기 전으로 되돌리기</button><small id="gw_p_len"></small></div>
         <small id="gw_p_ainote" aria-live="polite">${AI_HINT}</small>
@@ -614,14 +627,7 @@ function mountPersona() {
 const PERSONA_FOOT = `<div class="gw-foot-note" aria-live="polite"><span id="gw_p_state"></span><button id="gw_p_unclear" type="button" style="display:none">되돌리기</button></div>
     <input id="gw_p_clear" class="menu_button" type="button" value="내용 전체 비우기"><input id="gw_p_save" class="menu_button" type="button" value="페르소나 저장">`;
 
-const DRAFT_FAIL = {
-    off: '이 환경에서는 AI 요청을 쓸 수 없습니다.',
-    timeout: 'AI 답변이 너무 오래 걸려 멈췄습니다.',
-    stopped: 'AI 작성을 멈췄습니다.',
-    empty: 'AI에게서 답을 받지 못했습니다. 연결된 모델을 확인하세요.',
-    long: '설정이 연결된 모델이 한 번에 읽을 수 있는 길이를 넘은 것 같습니다. 덜 중요한 부분을 빼고 다시 누르세요.',
-    invalid: 'AI가 형식에 맞지 않는 답을 보냈습니다. 다시 눌러 보세요.',
-};
+
 let undoDraft = null;
 /** 도우미에 지금 적힌 내용을 기억하고, 그대로 되돌리는 함수를 돌려준다. skip에 맞는 칸은 건드리지 않는다 */
 function snapshot(skip = '') {
@@ -663,30 +669,84 @@ function showPeople(people = [], current = '') {
         $('<button type="button" class="menu_button"></button>').text(x).on('click', () => onDraft(x, people)));
     $('#gw_p_people').empty().append(others.length ? ['<small>다른 사람으로 다시 채우기</small>', ...others] : []);
 }
+let personaRevision=0;
+async function activePersona() {
+    const avatar=await currentAvatar();
+    const c=ctx(), prefs=c.powerUserSettings;
+    const id=avatar || c.userAvatar || c.chatMetadata?.persona || '';
+    const name=c.name1 || prefs?.personas?.[id] || '';
+    const description=prefs?.persona_description ?? prefs?.persona_descriptions?.[id]?.description ?? $('#persona_description').val();
+    return {id,name,concept:personaSource(description),chat:chatKey(c)};
+}
+async function showActivePersona() {
+    const revision=personaRevision;
+    const {id,name}=await activePersona();
+    if (revision!==personaRevision) return;
+    $('.gw-active-persona b').text(name || '선택된 이름 없음');
+    const image=$('.gw-active-persona img').prop('hidden',!id);
+    if (id) image.attr('src','/User%20Avatars/'+encodeURIComponent(id));
+    else image.removeAttr('src');
+}
+function personaChanged() {
+    personaRevision++;
+    void showActivePersona();
+}
 /** who: 여러 명이 있는 설정에서 고른 사람, people: 그 설정에서 찾은 사람들 */
-async function onDraft(who = '', people = []) {
+async function onDraft(who = '', people = [], current = false) {
     if (drafting) return;
     const note = (text, bad = false) => $('#gw_p_ainote').toggleClass('gw-warn', bad).text(text);
-    const concept = String($('#gw_p_concept').val() || '').trim();
+    const revision=personaRevision;
+    let target;
+    try { target=current ? await activePersona() : null; }
+    catch { return note('현재 페르소나를 읽을 수 없습니다. 채팅의 적용 상태를 확인하세요.',true); }
+    if (drafting) return;
+    if (revision!==personaRevision) return note('대상이 변경돼 변환을 시작하지 않았습니다.',true);
+    if (target) {
+        if (!target.name || !target.concept) return note('현재 페르소나의 이름과 설명을 확인하세요. 성배전쟁 설정 외에 원문이 필요합니다.',true);
+        who=target.name;
+    }
+    const concept = target?.concept ?? String($('#gw_p_concept').val() || '').trim();
     if (!concept) { note('어떤 캐릭터인지 먼저 적거나 붙여 넣으세요.', true); return $('#gw_p_concept').trigger('focus'); }
     const type = $('#gw_p_type').val(), c = ctx();
-    const lock = on => { drafting = on; $('#gw_p_draft, #gw_p_type, #gw_p_people button').prop('disabled', on); $('#gw_p_draft span').text(on ? '작성 중…' : '채우기'); };
+    const kind=$('#gw_p_input_kind').val();
+    const idea=!current && (kind==='create' || (kind==='auto' && !who && concept.length<100 && !/[\n:：=]/.test(concept)));
+    const mode=idea?'create':$('#gw_p_mode').val();
+    const classes=isOutsider(settings())?OUTSIDER:REGULAR;
+    const fixed=type==='servant' && $('#gw_p_ai_class').val();
+    if (fixed && !classes.includes(fixed)) return note('현재 전쟁 유형에서 허용하는 AI 클래스 또는 자동 판정을 선택하세요.',true);
+    const controls=$('#gw_persona :input:enabled, #gw_p_save:enabled, #gw_p_unclear:enabled');
+    const lock = on => { drafting = on; controls.prop('disabled',on); $('#gw_p_draft span').text(on ? '작성 중…' : '채우기'); };
+    let restore, result;
     lock(true);
     $('#gw_p_undo').hide();
     note(`AI가 ${who ? who + '의 칸을 ' : ''}쓰는 중입니다. 1분 넘게 걸릴 수 있습니다.`);
     try {
         // 텍스트 완성 API는 프롬프트와 답변이 컨텍스트를 나눠 쓰므로, 설정이 길수록 답변 자리가 줄어든다.
         const room = c.mainApi === 'openai' ? undefined : async prompt => c.maxContext - 64 - (await c.getTokenCountAsync?.(prompt) ?? prompt.length);
-        const r = await draftPersona(type, concept, c.generateRaw ? opts => c.generateRaw(opts) : null, { who, room });
-        if (!r.persona) return note((DRAFT_FAIL[r.source] ?? DRAFT_FAIL.empty) + ' 적어 둔 내용은 그대로이며, 직접 적어도 됩니다.', true);
-        undoDraft = snapshot('#gw_p_concept');
+        const current=()=>revision===personaRevision && type===formType && (type!=='servant' || classes===(isOutsider(settings())?OUTSIDER:REGULAR));
+        const r = result = await draftPersona(type, concept, c.generateRaw ? opts => c.generateRaw(opts) : null, {
+            who,room,mode,model:modelName(c),progress:note,current,allowed:fixed?[fixed]:classes,
+        });
+        const now=target && await activePersona();
+        if (!current() || (target && (target.chat!==now.chat ||
+            target.id!==now.id || target.name!==now.name || target.concept!==now.concept)))
+            return note('채팅·페르소나·역할이 바뀌어 이전 변환 결과를 적용하지 않았습니다.',true);
+        if (target && r.persona && r.persona.name!==who) return note('현재 이름과 응답의 이름이 달라 적용하지 않았습니다.',true);
+        if (!r.persona) return note(diagnostic(r) + ' 적어 둔 내용은 그대로이며, 직접 적어도 됩니다.', true);
+        restore = snapshot('#gw_p_concept');
         endClear();
         fillPersona(r.persona);
         checkPersona();
         if (!who) { people = r.people; who = people[0]; }
         showPeople(people, who);
-        note((people.length > 1 ? `설정에 ${people.length}명이 있습니다. 지금 채운 사람은 ${who}입니다.` : '다 채웠습니다.') + (r.persona.story ? ' 접어 둔 [이야기 설정]도 채웠습니다.' : '') + ' 고친 뒤 [페르소나 저장]을 누르세요.' + (r.notes.length ? ' 규칙에 맞게 조정한 부분: ' + r.notes.join(' / ') : ''));
-    } catch (err) { note('자동 작성 오류 · ' + err.message, true); }
+        undoDraft=restore;
+        const a=r.assessment;
+        const review=[modeName(mode),diagnostic(r),a?.classReason,a?.statReason,a?.changes && '주요 변경 · '+a.changes].filter(Boolean).join(' · ');
+        note(review+' · '+(people.length > 1 ? `설정에 ${people.length}명이 있습니다. 지금 채운 사람은 ${who}입니다.` : '다 채웠습니다.') + (r.persona.story ? ' 접어 둔 [이야기 설정]도 채웠습니다.' : '') + ' 고친 뒤 [페르소나 저장]을 누르세요.' + (r.notes.length ? ' 규칙에 맞게 조정한 부분: ' + r.notes.join(' / ') : ''));
+    } catch {
+        if (restore) { restore(); checkPersona(); }
+        note(diagnostic({source:restore?'apply':'request',diagnostic:result?.diagnostic})+' 이전 입력을 유지합니다.',true);
+    }
     finally { lock(false); $('#gw_p_undo').toggle(!!undoDraft); }
 }
 
@@ -698,6 +758,7 @@ const keepShared = type => { sharedKept[type] = { cells: sharedCells().map((_, x
 /** 도우미의 종류를 바꾼다. 적던 내용은 지우지 않고, 처음 여는 종류에는 함께 쓰는 칸의 내용을 이어 쓴다 */
 function switchPersona(type) {
     if (type === formType) return;
+    personaRevision++;
     keepShared(formType);
     formType = type;
     $('#gw_p_type').val(type);
@@ -725,7 +786,11 @@ function bindPersona(onType) {
     togglePersonaType();
     $('#gw_p_type').on('change', function () { switchPersona(this.value); onType(this.value); });
     $('#gw_p_servant, #gw_p_master, #gw_p_story, #gw_p_name, #gw_p_sex, #gw_p_sext, #gw_keys').on('change input', checkPersona);
+    $('#gw_p_cls').on('change',function(){ $('#gw_p_ai_class').val(this.value); });
     $('#gw_p_rec').on('click', () => { fillStats(recommendedStats($('#gw_p_cls').val())); checkPersona(); });
+    $('.gw-active-persona img').on('error',function(){ this.hidden=true; });
+    void showActivePersona();
+    $('#gw_p_current').on('click', () => onDraft('',[],true));
     $('#gw_p_draft').on('click', () => onDraft());
     $('#gw_p_concept').on('input', e => { const n = e.target.value.trim().length; $('#gw_p_len').text(n ? `${n.toLocaleString()}자` : ''); $('#gw_p_srcrow').toggle(n > SOURCE_MIN); showPeople(); });
     $('#gw_p_undo').on('click', () => {
@@ -791,7 +856,7 @@ function mountUi() {
     const button = (id, label) => `<input id="${id}" class="menu_button" type="button" value="${label}">`;
     const picks = REGULAR.map(c => `<div><label for="gw_pick_${c}">${className(c)}</label><select id="gw_pick_${c}" class="text_pole"></select></div>`).join('');
     const war = `
-    ${group('현재 전쟁', '이 채팅에서 진행 중인 전쟁', `<div class="gw-opt gw-opt-wide"><div id="gw_roster"></div>
+    ${group('현재 전쟁', '이 채팅에서 진행 중인 전쟁', `<div class="gw-opt gw-opt-wide"><div id="gw_camp"></div><div id="gw_roster"></div>
       <div id="gw_war_btns" class="gw-row">${button('gw_btn_undo', '직전 구간 되돌리기')}${button('gw_btn_recap', '전쟁 결산 카드')}${button('gw_btn_reset', '전쟁 삭제')}</div></div>`)}
     ${group('나', '새 전쟁에 누구로 참전할지', `
       ${row({ id: 'gw_prole', label: '내 역할', note: '마스터와 서번트는 페르소나 도우미에서 꾸밀 수 있습니다.', body: select('gw_prole', [['none', '미지정'], ['master', '마스터'], ['servant', '서번트'], ['supervisor', '감독관']]) })}
@@ -838,7 +903,7 @@ function mountUi() {
     ], `<div id="gw_steps" class="gw-steps-bar" aria-label="시작 순서">${[['pool', '풀 받기'], ['role', '역할과 페르소나'], ['war', '전쟁 시작']].map(([id, l], i) =>
         `<button id="gw_step_${id}" type="button"><i>${i + 1}</i><span>${l}</span><small></small></button>`).join('')}</div>`));
     // 풀이 없으면 아무것도 시작할 수 없으므로 풀을 받는 탭부터 연다.
-    win = bindWindow({ onOpen: () => { loadWindowFonts(); loadPanelStyle(settings().panelTheme); if (!pack) return 'base'; } });
+    win = bindWindow({ onOpen: () => { void showActivePersona(); loadWindowFonts(); loadPanelStyle(settings().panelTheme); if (!pack) return 'base'; } });
     $('#gw_btn_window').on('click', win.open);
     $('#gw_step_pool').on('click', () => win.show('base'));
     $('#gw_step_role').on('click', () => {
@@ -889,6 +954,7 @@ function mountUi() {
     $('#gw_outsider').prop('checked', s.irregularSelf).on('change', function () { s.irregularSelf = this.checked; setType(); });
     const setRole = role => { s.playerRole = role; s.persona = savedPersona(role) ?? s.persona; setType(); renderSteps(); };
     $('#gw_prole').val(s.playerRole).on('change', function () {
+        personaRevision++;
         setRole(this.value);
         if (['master', 'servant'].includes(this.value)) switchPersona(this.value);
     });
@@ -943,6 +1009,8 @@ jQuery(async () => {
     syncRecapButton = watchRecapButton(() => isActiveCard() && !!getState()?.war?.ended, onRecap);
     watchChoices(() => { const st = isActiveCard() ? getState() : null; return st?.war && !st.war.ended ? st.pending.menu : null; });
     const { eventSource, eventTypes } = ctx();
+    for (const key of ['PERSONA_CHANGED','PERSONA_UPDATED','PERSONA_LOCK_CHANGED','CHAT_CHANGED'])
+        if (eventTypes[key]) eventSource.on(eventTypes[key],personaChanged);
     eventSource.on(eventTypes.CHAT_CHANGED, async () => { editor?.reset(); togglePickRows(); syncPrompt(); renderRoster(); await ensureGreetingPanel(); });
     eventSource.on(eventTypes.MESSAGE_SENT, onMessageSent);
     eventSource.on(eventTypes.MESSAGE_RECEIVED, onMessageReceived);
