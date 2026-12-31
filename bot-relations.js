@@ -33,10 +33,11 @@ function priorBond(text,user,who) {
     if (intimate.test(text)) return true;
     if (hypothetical.test(text) && !/(?:오랜|오래전|어릴 때부터|소꿉친구|\d+년째)/.test(text)) return false;
     if (/^(?:관계\s*[:：]\s*)?(?:연인|애인|소꿉친구|배우자|교제 중|dating|boyfriend|girlfriend)(?:이[다었지며]|였|[.!。]|$)/i.test(text)) return true;
-    const named=mentionsPlayer(text,user);
+    const international=/\b(?:(?:childhood|longtime|best|old|close|former) friends?|friends? since|grew up (?:together|with)|married|engaged|lovers?|spouse|wife|husband|ex-partner)\b|幼馴染|幼なじみ|青梅竹[馬马]|恋人|戀人|婚約者|未婚[夫妻]|交際中|夫妻|曾经交往|一起长大/i;
+    const named=mentionsPlayer(text,user) || !!(user && user!==who && international.test(text) && text.includes(user));
     const self=named && who===user && text.startsWith(who) && /^(?:은|는|이|가)\s/.test(text.slice(who.length)) && !mentionsPlayer(text.slice(who.length),user);
     if (!(player.test(text) || pair.test(text) || (named && !self))) return false;
-    return status.test(text) || history.test(text) || /(?:당신|너|플레이어|유저|\{\{user\}\})(?:을|를|만)\s*사랑(?:한|했|하)/i.test(text);
+    return international.test(text) || status.test(text) || history.test(text) || /(?:당신|너|플레이어|유저|\{\{user\}\})(?:을|를|만)\s*사랑(?:한|했|하)/i.test(text);
 }
 
 const classify=(text,user,who)=>({text,kind:priorBond(text,user,who)?'bond':'trait'});

@@ -646,7 +646,7 @@ html:not([data-gw-me]) :is(.gw-profile,.custom-gw-profile) > :is(.gw-face-me,.cu
 #gw_bot .gw-lore-scroll {max-height:38dvh; overflow:auto; border-block:1px solid var(--w-edge); margin-block:10px}
 #gw_bot .gw-lore-item {display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px; align-items:start; padding:10px 4px}
 #gw_bot .gw-lore-item + .gw-lore-item {border-top:1px solid var(--w-edge)}
-#gw_bot :is(.gw-lore-item,.gw-lore-use)[hidden] {display:none!important}
+#gw_bot :is(.gw-lore-item,.gw-lore-use,.gw-au-review)[hidden] {display:none!important}
 #gw_bot .gw-lore-item summary {white-space:normal; overflow-wrap:anywhere; padding:0}
 #gw_bot .gw-lore-item pre {white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; max-height:none}
 #gw_bot .gw-lore-item input {min-width:18px; min-height:18px}

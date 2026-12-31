@@ -45,13 +45,13 @@ export function validatePartner(b, o) {
     if (!check.ok) throw Error(check.errs.map(e => friendlyError(e,p.weaknesses.length)).join(' · '));
 }
 
-export function normalizedPartner(draft,{pending,excluded}={}) {
+export function normalizedPartner(draft,{pending,excluded,slots=false}={}) {
     const {profile:p,keep,same,picture}=draft;
     const {identity:core,relation,background:context}=draft.adapted ?? draft;
     const self=new Set([p.name,...(draft.aliases??[])].filter(Boolean).map(formKey));
     // 귀속 확인은 편집 중인 정제 문장에만 적용한다. 원문이나 승인 목록은 저장하지 않는다.
     const accept=(parts,text)=>{
-        if (!parts.some(part=>foreignSubject(part.text,self,draft.playerName))) return true;
+        if (!parts.some(part=>foreignSubject(part.text.replace(/^[^·\n]+ · /,''),self,draft.playerName))) return true;
         pending?.add(text);
         return !!draft.approvedLines?.includes(text);
     };
@@ -65,21 +65,23 @@ export function normalizedPartner(draft,{pending,excluded}={}) {
             (key==='rank' && p.skills?.includes(this));
         return fixed ? plain(v) : filter(v);
     }));
+    if (!slots && profile.skills) profile.skills=profile.skills.filter(s=>s && (s.name || s.effect));
     if (p.type === 'servant' && profile.weaknesses) profile.weaknesses = uniqueWeaknesses(profile.weaknesses);
-    const background=partnerText(context,{keep,user:draft.playerName,who:p.name,excluded,background:true});
+    const background=partnerText(context,{keep,user:draft.playerName,who:p.name,accept,excluded,background:true});
     return { profile, ...(background && {background}), picture:safePicture(picture), ...(draft.alwaysFull === true && {alwaysFull:true}),
         identity:Object.fromEntries(Object.keys(identityLabels).map(k => [k,filter(core[k])]).filter(([,v]) => v)),
         keep:!!keep, relation:keep ? filter(relation) : '', same:[...new Set(same ?? [])] };
 }
 
 export function snapshotPartner(draft, o, id = crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-')) {
+    if (draft.adapted && draft.reviewAdaptation) throw Error('원본 또는 관계가 변경됐습니다. 각색본을 다시 변환하거나 확인란을 체크하세요.');
     const b = { v:1, id, ...normalizedPartner(draft) };
     validatePartner(b,o);
     return b;
 }
 
 export function conversionData(draft) {
-    const {profile:p,identity:source,relation:relationship,background}=normalizedPartner({...draft,adapted:null});
+    const {profile:p,identity:source,relation:relationship,background}=normalizedPartner({...draft,adapted:null},{slots:true});
     // 화면과 확정본에는 전체 시트를 쓰고 변환 요청에는 직접 지정한 칸만 쓴다.
     const manual=new Set(draft.manual);
     const reference={type:p.type,name:p.name};
@@ -95,8 +97,11 @@ export function conversionData(draft) {
         const np={};
         for (const k of ['name','rank','range']) if (manual.has(k==='name'?'np':k) && p.nps[0][k]) np[k]=p.nps[0][k];
         if (Object.keys(np).length) reference.nps=[np];
-        if (manual.has('weak') && p.weaknesses.length) reference.weaknesses=p.weaknesses;
-        const skills=p.skills.map((s,i)=>Object.fromEntries([['name','sn'],['rank','sr'],['effect','se']]
+        if (manual.has('weak')) {
+            const fixed=p.weaknesses.filter(w=>!draft.generatedWeaknesses?.includes(w));
+            if (fixed.length) reference.weaknesses=fixed;
+        }
+        const skills=(p.skills??[]).map((s,i)=>Object.fromEntries([['name','sn'],['rank','sr'],['effect','se']]
             .filter(([k,id])=>s[k] && manual.has(id+i)).map(([k])=>[k,s[k]])));
         if (skills.some(s=>Object.keys(s).length)) reference.skills=skills;
     }
@@ -129,15 +134,16 @@ export async function convert(draft, o, c, {progress,current}={}) {
     if (!result.persona) throw Error(diagnostic(result));
     const p = result.persona;
     const story = p.story ?? {};
-    p.story = result.adapted && story.family ? {family:story.family} : {};
+    p.story = p.type==='master' && story.family ? {family:story.family} : {};
     for (const k of (p.type === 'master' ? ['magecraft','reason','style','relic'] : ['npDesc','chant','wish','style','relic'])) {
         const value=plain(k==='style' ? result.style : story[k]);
         if (value) p.story[k]=value;
     }
+    const generatedWeaknesses=profile.weaknesses ? [] : [...(p.weaknesses ?? [])];
     applyManual(p,profile);
-    if (p.skills?.some(s=>!s.name || !s.effect || !s.rank)) throw Error('직접 지정한 스킬을 완성할 수 없습니다. 칸을 확인해 주세요.');
+    if (p.skills?.some(s=>!s.name || !s.effect || !s.rank)) throw Error('직접 지정한 스킬을 완성할 수 없습니다. 칸을 확인해 주세요. · '+diagnostic(result));
     // 변환은 전쟁용 시트만 바꾼다. 원본 편집값은 관계 전환·재검토용으로 남긴다.
-    const next = { ...draft, profile:p, generated:true, state:'AI 변환 완료', assessment:result.assessment, adapted:result.adapted };
+    const next = { ...draft, profile:p, generatedWeaknesses, generated:true, reviewAdaptation:false, state:'AI 변환 완료', assessment:result.assessment, adapted:result.adapted };
     try { validatePartner(normalizedPartner(next),o); }
     catch (err) { throw Error('직접 지정한 값과 변환 결과 검증 · '+err.message+' · '+diagnostic(result)); }
     return { next, notes:[diagnostic(result),...result.notes] };

@@ -64,8 +64,8 @@ export function campDetails(st) {
     const pic=bot ? safePicture(bot.picture) : PORTRAITS.includes(id) ? new URL('portraits/'+id+'.webp',import.meta.url).href : '';
     const status=join(st.war.ended?'전쟁 종료':'',c.contractKind==='irregular'?'이레귤러':'',
         bot && typeof bot.keep==='boolean' ? (bot.keep?'기존 관계 유지':'초면으로 시작'):'',
-        m.alive===false?'마스터 사망':m.alive?'마스터 '+woundName(m.wound):'',
-        c.alive===false?'서번트 소멸':c.alive?'서번트 '+woundName(c.wound):'',
+        m.alive===false?'마스터 사망':m.alive && woundName(m.wound)?'마스터 '+woundName(m.wound):'',
+        c.alive===false?'서번트 소멸':c.alive && woundName(c.wound)?'서번트 '+woundName(c.wound):'',
         Number.isFinite(m.seals)?'영주 '+m.seals+'획':'',Number.isFinite(c.mana)?'마력 '+c.mana+' / 100':'',
         c.zone && zoneName(c.zone));
     const self=st.persona?.type===role ? sheet(role,st.persona,null,true) : '<small>이 전쟁에 저장된 페르소나가 없습니다.</small>';

@@ -91,7 +91,7 @@ function personLine(line) {
 }
 const groupTitle=/^(?:등장인물|인물 소개|인물 목록|구성원|characters|members|npcs|cast|profiles|角色列表)$/i;
 const profileHint=/^(?:이름|나이|성별|종족|직업|소속|성격|말투|외형|외모|능력|기본 정보|name|gender|age|occupation|species|appearance|personality|identity|basics|profile|性格|年齢|年龄|性別|性别)$/i;
-const nameShape=/^(?:Character [\p{L}\d_-]+|[가-힣]{2,6}|[一-龥ぁ-んァ-ヶ]{1,10}|[A-Z][a-z'-]+(?: [A-Z][a-z'-]+){0,2})$/u;
+const nameShape=/^(?:[A-Z]|Character [\p{L}\d_-]+|[가-힣]{2,6}|[一-龥ぁ-んァ-ヶ]{1,10}|[A-Z][a-z'-]+(?: [A-Z][a-z'-]+){0,2})$/u;
 function metaName(value) {
     if (!value) return;
     const head=personLine(value);
@@ -110,14 +110,21 @@ function splitDocument(text,index,{title='',keys=[]}={}) {
         /^(?:세계관|조직|장소|지역|사건|world|location|organi[sz]ation|event|faction|世界観|世界观|組織|组织)(?:\s|[:：|/·-])/i.test(meta.body);
     const named=common || groupTitle.test(meta.key) ? null : metaName(title);
     const hints=new Set(keys.map(formKey));
-    let group=false;
+    let groupDepth=null, memberList=false;
     for (const r of rows) {
         r.group=groupTitle.test(r.h.key) && !r.h.value;
-        if (r.group) group=true;
-        const member=group && r.text.match(/^(?:[-*+]|\d+[.)])\s+([^:：]{2,32}?)\s*(?:[:：]|\s+[-–—]\s+)\s*(.+)$/);
+        if (r.group) {
+            groupDepth=r.h.level;
+            memberList=true;
+        } else if (r.world || r.h.level || r.h.attribute && !r.h.value) {
+            memberList=false;
+            if (r.world || r.h.level<=groupDepth) groupDepth=null;
+        }
+        const member=memberList && !r.h.attribute && r.text.match(/^(?:[-*+]|\d+[.)])\s+([^:：]{2,32}?)\s*(?:[:：]|\s+[-–—]\s+)\s*(.+)$/);
         r.head=r.world || r.group ? null : personLine(r.text) || (member && personLine('이름: '+member[1]+' — '+member[2]));
         if (r.head && !r.head.explicit && r.h.value) r.head=null;
-        r.inGroup=group;
+        r.inGroup=groupDepth!==null;
+        r.inlineWorld=r.h.world && !r.h.level && !!r.h.value;
     }
     const evidence=rows.some(r=>!r.world && (r.h.attribute || r.h.value && category(r.h.key)));
     const first=rows.find(r=>!r.world);
@@ -139,30 +146,41 @@ function splitDocument(text,index,{title='',keys=[]}={}) {
     for (const [i,r] of rows.entries()) {
         const {text:line,h,head}=r;
         if (r.world || (common && !active && !r.inGroup && !(head?.explicit && /^(?:인물|캐릭터|npc|character|人物|角色)$/i.test(h.key)))) {
+            if (!r.inlineWorld) active=null;
             world.push(line); continue;
         }
         if (r.group) { active=null; continue; }
+        if (active?.grouped && !r.inGroup) active=null;
         let start=!!head;
         if (head && !head.explicit) {
             const next=rows[i+1];
             const match=sameName(head.name,named?.name) || hints.has(formKey(head.name));
             const nested=next?.h.level>h.level;
             const facts=next && !next.world && (next.h.attribute || profileHint.test(next.h.key) || next.text.includes(head.name));
-            const sibling=active && h.level && h.level===active.level;
+            const sibling=active && h.level && (!active.level || h.level===active.level);
             const repeated=sibling && facts && active.rows.some(v=>headingOf(v).key===next.h.key);
             // 임의의 소제목도 보존한다. 같은 깊이에서는 반복되는 시트 구조와 이름 단서를 함께 본다.
             const root=!active && (r===first || r.inGroup || rows[i-1]?.world);
             const pair=next?.head?.explicit && sameName(next.head.name,head.name);
-            const isChild=active && (!active.level || h.level>active.level);
+            const isChild=active?.level && h.level>active.level;
+            const parallel=sibling && active.rows.some(v=>headingOf(v).level>h.level);
+            const shortProfiles=sibling && !evidence && next && !next.h.level && !next.world &&
+                active.rows.length && active.rows.every(v=>!headingOf(v).level) &&
+                nameShape.test(active.name) && nameShape.test(head.name) && !head.name.includes(' ');
+            // 서로 다른 속성을 쓰더라도 양쪽 모두 키와 값으로 작성한 시트이면 경계를 유지한다.
+            const properties=sibling && next?.h.value && (facts || category(next.h.key)) && active.rows.some(v=>{
+                const field=headingOf(v);
+                return field.value && (field.attribute || category(field.key));
+            });
             start=pair || !isChild && (
                 match || r.inGroup && (!active || sibling) ||
                 root && (facts || nested || evidence || next && nameShape.test(head.name)) ||
-                sibling && (nested || repeated || facts && nameShape.test(head.name) || sameName(active.name,head.name))
+                sibling && (shortProfiles || repeated || (properties || nested && (parallel || !active.level)) && nameShape.test(head.name) || sameName(active.name,head.name))
             );
             // 독립 인물일 수도 있는 짧은 동급 표제는 사용자 확인으로 넘긴다.
-            if (!start && sibling && !fallback && active.rows.length && !head.name.includes(' ') &&
+            if (!start && sibling && active.rows.length && !head.name.includes(' ') &&
                 nameShape.test(head.name) && nameShape.test(active.name) &&
-                (!evidence || active.rows.some(v=>headingOf(v).level>h.level) || next?.text.startsWith(head.name))) uncertain=true;
+                (!evidence || parallel || next?.h.level===h.level && next.h.attribute || next?.text.startsWith(head.name))) uncertain=true;
         }
         if (start) {
             if (!active && !people.length && loose.length && loose.every(v=>headingOf(v).attribute)) {
@@ -175,11 +193,14 @@ function splitDocument(text,index,{title='',keys=[]}={}) {
                 active.aliases.push(head.name);
             } else {
                 const repeated=active && sameName(head.name,active.name) && head.explicit && !active.explicit &&
-                    (!h.level || active.rows.every(v=>headingOf(v).level)) && !(head.alias && active.aliases.length && !active.aliases.includes(head.alias));
+                    !active.rows.some(v=>headingOf(v).level && headingOf(v).key===rows[i+1]?.h.key) &&
+                    (active.rows.every(v=>headingOf(v).level || headingOf(v).value) ||
+                        !h.level && active.rows.some(v=>/^(?:identity|basics?|profile|기본 정보|신상)$/i.test(headingOf(v).key))) && !(head.alias && active.aliases.length && !active.aliases.includes(head.alias));
                 if (!repeated) begin(head,h.level);
                 active.explicit ||= head.explicit;
                 active.hasRealName=realName.test(line);
             }
+            active.grouped=r.inGroup;
             if (head.alias) active.aliases.push(head.alias);
             if (head.text) active.rows.push(head.text);
         } else if (!active || uncertain) loose.push(line);
@@ -253,7 +274,7 @@ export function loreOptions(entries,who,aliases=[]) {
             if (!rows.length) return;
             const text=rows.join('\n');
             const search=formKey([origin,...keys,person?.name,text].join(' '));
-            const related=names.some(n=>search.includes(n));
+            const related=names.some(n=>(person ? formKey(text) : search).includes(n));
             if (kind==='other' && related) kind='related';
             const label=origin+(person ? ' · '+person.name+' #'+(people.indexOf(person)+1) : '');
             const others=people.filter(p=>p!==person).flatMap(p=>[p.name,...p.aliases]);
@@ -387,6 +408,44 @@ export function extract(source, who, user, lore = [], people = peopleIn(source),
         }
     }
     return Object.fromEntries(Object.entries(buckets).map(([k,v]) => [k, [...new Set(v)].join('\n')]));
+}
+
+// 편집본에 실제로 남은 자료만 사용 처리한다. 원문과 ID는 전쟁에 저장하지 않는다.
+export function appendSections(editor,items,people=[],review=[]) {
+    const {profile,playerName,aliases}=editor;
+    const used=new Set(editor.used);
+    let count=0;
+    function merge(obj,key,text) {
+        if (!text) return false;
+        const lines=new Set((obj[key] || '').split('\n').filter(Boolean));
+        const size=lines.size;
+        for (const line of text.split('\n')) if (line.trim()) lines.add(line);
+        if (lines.size===size) return false;
+        obj[key]=[...lines].join('\n');
+        return true;
+    }
+    for (const item of items) {
+        if (item.id && used.has(item.id)) continue;
+        let added=false;
+        if (item.background) {
+            // 다른 사람의 배경에서 같은 문장이 반복되더라도 귀속 정보를 잃지 않는다.
+            const text=clean(item.text);
+            if (!text) continue;
+            const lines=item.person ? text.split('\n').map(line=>item.person+' · '+line).join('\n') : text;
+            added=merge(editor,'background',lines);
+        } else {
+            const scoped={fields:[item.text,'',''],scoped:true,aliases,others:item.others};
+            const {relation,...core}=extract(scoped,profile.name,playerName,[],people,review);
+            added=merge(editor,'relation',relation);
+            for (const [key,v] of Object.entries(core)) if (merge(editor.identity,key,v)) added=true;
+        }
+        if (!added) continue;
+        count++;
+        if (item.id) used.add(item.id);
+    }
+    editor.used=[...used];
+    if (count && editor.adapted) editor.reviewAdaptation=true;
+    return count;
 }
 
 // 긴 원문은 별도 보존한다. 정해진 토큰 수에서 자르지 않고 말투와 상황별 선택이 담긴 문장을 우선한다.

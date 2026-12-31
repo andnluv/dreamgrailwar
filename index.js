@@ -524,6 +524,7 @@ function checkPersona() {
 
 function togglePersonaType() {
     const m = $('#gw_p_type').val() === 'master';
+    $('#gw_p_ai_class').closest('label').toggle(!m);
     $('#gw_p_servant').toggle(!m); $('#gw_p_master').toggle(m);
     const cells = STORY[m ? 'master' : 'servant'];
     STORY_KEYS.forEach(k => {
@@ -565,6 +566,7 @@ function mountPersona() {
         body: '<select id="gw_p_type" class="text_pole"><option value="servant">서번트 · 직접 싸우는 영웅</option><option value="master">마스터 · 서번트를 부리는 마술사</option></select>' })}
       <div class="gw-opt gw-opt-wide">
         <label>AI 변환 방식${sel('gw_p_mode', MODES, 'preserve', 'AI 변환 방식')}</label>
+        <label>AI 클래스${sel('gw_p_ai_class',[['','자동 판정'],...[...REGULAR,...OUTSIDER].map(k=>[k,clsKo(k)])],'','AI 클래스')}</label>
         <small>${modeHelp} 현재 페르소나와 아래 직접 입력에 적용됩니다.</small>
         <div class="gw-active-persona"><img alt="" hidden><div><small>현재 SillyTavern 페르소나</small><b></b></div></div>
         <div class="gw-p-line"><button id="gw_p_current" type="button" class="menu_button">현재 페르소나로 AI 변환</button></div>
@@ -694,8 +696,11 @@ async function onDraft(who = '', people = [], current = false) {
     if (drafting) return;
     const note = (text, bad = false) => $('#gw_p_ainote').toggleClass('gw-warn', bad).text(text);
     const revision=personaRevision;
-    const target=current ? await activePersona() : null;
-    if (drafting || revision!==personaRevision) return;
+    let target;
+    try { target=current ? await activePersona() : null; }
+    catch { return note('현재 페르소나를 읽을 수 없습니다. 채팅의 적용 상태를 확인하세요.',true); }
+    if (drafting) return;
+    if (revision!==personaRevision) return note('대상이 변경돼 변환을 시작하지 않았습니다.',true);
     if (target) {
         if (!target.name || !target.concept) return note('현재 페르소나의 이름과 설명을 확인하세요. 성배전쟁 설정 외에 원문이 필요합니다.',true);
         who=target.name;
@@ -706,33 +711,42 @@ async function onDraft(who = '', people = [], current = false) {
     const kind=$('#gw_p_input_kind').val();
     const idea=!current && (kind==='create' || (kind==='auto' && !who && concept.length<100 && !/[\n:：=]/.test(concept)));
     const mode=idea?'create':$('#gw_p_mode').val();
-    const lock = on => { drafting = on; $('#gw_p_draft, #gw_p_current, #gw_p_mode, #gw_p_input_kind, #gw_p_type, #gw_p_people button').prop('disabled', on); $('#gw_p_draft span').text(on ? '작성 중…' : '채우기'); };
+    const classes=isOutsider(settings())?OUTSIDER:REGULAR;
+    const fixed=type==='servant' && $('#gw_p_ai_class').val();
+    if (fixed && !classes.includes(fixed)) return note('현재 전쟁 유형에서 허용하는 AI 클래스 또는 자동 판정을 선택하세요.',true);
+    const controls=$('#gw_persona :input:enabled, #gw_p_save:enabled, #gw_p_unclear:enabled');
+    const lock = on => { drafting = on; controls.prop('disabled',on); $('#gw_p_draft span').text(on ? '작성 중…' : '채우기'); };
+    let restore, result;
     lock(true);
     $('#gw_p_undo').hide();
     note(`AI가 ${who ? who + '의 칸을 ' : ''}쓰는 중입니다. 1분 넘게 걸릴 수 있습니다.`);
     try {
         // 텍스트 완성 API는 프롬프트와 답변이 컨텍스트를 나눠 쓰므로, 설정이 길수록 답변 자리가 줄어든다.
         const room = c.mainApi === 'openai' ? undefined : async prompt => c.maxContext - 64 - (await c.getTokenCountAsync?.(prompt) ?? prompt.length);
-        const current=()=>revision===personaRevision && type===formType;
-        const r = await draftPersona(type, concept, c.generateRaw ? opts => c.generateRaw(opts) : null, {
-            who,room,mode,model:modelName(c),progress:note,current,allowed:isOutsider(settings())?OUTSIDER:REGULAR,
+        const current=()=>revision===personaRevision && type===formType && (type!=='servant' || classes===(isOutsider(settings())?OUTSIDER:REGULAR));
+        const r = result = await draftPersona(type, concept, c.generateRaw ? opts => c.generateRaw(opts) : null, {
+            who,room,mode,model:modelName(c),progress:note,current,allowed:fixed?[fixed]:classes,
         });
         const now=target && await activePersona();
-        if (revision!==personaRevision || type!==formType || (target && (target.chat!==now.chat ||
+        if (!current() || (target && (target.chat!==now.chat ||
             target.id!==now.id || target.name!==now.name || target.concept!==now.concept)))
             return note('채팅·페르소나·역할이 바뀌어 이전 변환 결과를 적용하지 않았습니다.',true);
         if (target && r.persona && r.persona.name!==who) return note('현재 이름과 응답의 이름이 달라 적용하지 않았습니다.',true);
         if (!r.persona) return note(diagnostic(r) + ' 적어 둔 내용은 그대로이며, 직접 적어도 됩니다.', true);
-        undoDraft = snapshot('#gw_p_concept');
+        restore = snapshot('#gw_p_concept');
         endClear();
         fillPersona(r.persona);
         checkPersona();
         if (!who) { people = r.people; who = people[0]; }
         showPeople(people, who);
+        undoDraft=restore;
         const a=r.assessment;
         const review=[modeName(mode),diagnostic(r),a?.classReason,a?.statReason,a?.changes && '주요 변경 · '+a.changes].filter(Boolean).join(' · ');
         note(review+' · '+(people.length > 1 ? `설정에 ${people.length}명이 있습니다. 지금 채운 사람은 ${who}입니다.` : '다 채웠습니다.') + (r.persona.story ? ' 접어 둔 [이야기 설정]도 채웠습니다.' : '') + ' 고친 뒤 [페르소나 저장]을 누르세요.' + (r.notes.length ? ' 규칙에 맞게 조정한 부분: ' + r.notes.join(' / ') : ''));
-    } catch { note(diagnostic({source:'apply'}), true); }
+    } catch {
+        if (restore) { restore(); checkPersona(); }
+        note(diagnostic({source:restore?'apply':'request',diagnostic:result?.diagnostic})+' 이전 입력을 유지합니다.',true);
+    }
     finally { lock(false); $('#gw_p_undo').toggle(!!undoDraft); }
 }
 
@@ -744,6 +758,7 @@ const keepShared = type => { sharedKept[type] = { cells: sharedCells().map((_, x
 /** 도우미의 종류를 바꾼다. 적던 내용은 지우지 않고, 처음 여는 종류에는 함께 쓰는 칸의 내용을 이어 쓴다 */
 function switchPersona(type) {
     if (type === formType) return;
+    personaRevision++;
     keepShared(formType);
     formType = type;
     $('#gw_p_type').val(type);
@@ -771,6 +786,7 @@ function bindPersona(onType) {
     togglePersonaType();
     $('#gw_p_type').on('change', function () { switchPersona(this.value); onType(this.value); });
     $('#gw_p_servant, #gw_p_master, #gw_p_story, #gw_p_name, #gw_p_sex, #gw_p_sext, #gw_keys').on('change input', checkPersona);
+    $('#gw_p_cls').on('change',function(){ $('#gw_p_ai_class').val(this.value); });
     $('#gw_p_rec').on('click', () => { fillStats(recommendedStats($('#gw_p_cls').val())); checkPersona(); });
     $('.gw-active-persona img').on('error',function(){ this.hidden=true; });
     void showActivePersona();
@@ -938,6 +954,7 @@ function mountUi() {
     $('#gw_outsider').prop('checked', s.irregularSelf).on('change', function () { s.irregularSelf = this.checked; setType(); });
     const setRole = role => { s.playerRole = role; s.persona = savedPersona(role) ?? s.persona; setType(); renderSteps(); };
     $('#gw_prole').val(s.playerRole).on('change', function () {
+        personaRevision++;
         setRole(this.value);
         if (['master', 'servant'].includes(this.value)) switchPersona(this.value);
     });

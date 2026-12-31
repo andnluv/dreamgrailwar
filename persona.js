@@ -25,6 +25,7 @@ const LOOKS = [
 ];
 export const STORY = {
     servant: [...LOOKS,
+        ['style', '전투 방식', '전투에서 능력과 무기를 어떻게 운용하는지 적습니다.', 'combat style and tactics'],
         ['past', '생전의 과거', '어느 시대에 무엇을 한 영웅인지 적습니다.', 'documented life, deeds and consequences, no invented death'],
         ['npDesc', '보구 설명', '보구를 쓰면 어떤 일이 일어나는지 적습니다.', 'what happens when the noble phantasm is used'],
         ['chant', '진명 해방 대사', '보구를 쓸 때 외치는 말입니다.', 'the line shouted when releasing the noble phantasm, ending with its name'],
@@ -132,29 +133,31 @@ function fitMaster(raw) {
     return { persona: { ...common(raw, 'master', notes), circuits, specialty: fit(notes, '특기', raw.specialty, 200), wish: fit(notes, '소원', raw.wish, 200) }, notes };
 }
 
-function fitServant(raw, allowed = REGULAR) {
+function fitServant(raw, allowed = REGULAR, fixed = {}) {
     const notes = [];
     const classes = Object.fromEntries(allowed.map(c => [c, ko(c)]));
     let cls = choice(classes, raw.cls, null);
     if (!cls || STAT_IDS.some(k=>rankValue(raw.stats?.[k])==null)) return null;
 
-    const weaknesses = uniqueWeaknesses(list(raw.weaknesses).map(w => fit(notes, '약점', w, 80)));
+    const weaknesses = uniqueWeaknesses(list(fixed.weaknesses ?? raw.weaknesses).map(w => fit(notes, '약점', w, 80)));
     if (weaknesses.length > 3) { weaknesses.length = 3; notes.push('약점은 3개까지만 남김'); }
     if (!weaknesses.length) return null;
 
     const wanted = {}, stats = {}, base = CLASS_BASE[cls];
     STAT_IDS.forEach((k, i) => {
         wanted[k] = rankValue(raw.stats?.[k]);
-        stats[k] = wanted[k] === 6 ? 6 : clamp(wanted[k], Math.max(1, base[i] - 2), Math.min(5, base[i] + 2));
+        stats[k] = fixed.stats?.[k] ?? (wanted[k] === 6 ? 6 : clamp(wanted[k], Math.max(1, base[i] - 2), Math.min(5, base[i] + 2)));
     });
-    const np = [raw.nps].flat()[0] ?? raw.np ?? {}, npRank = rank(np.rank, 4);
+    const np = [raw.nps].flat()[0] ?? raw.np ?? {}, npRank = fixed.nps?.[0]?.rank ?? rank(np.rank, 4);
     // 점수가 넘치면 클래스 기본값보다 많이 올린 능력치부터, 같으면 낮은 쪽부터 한 단계씩 내린다. EX는 더 내릴 칸이 없을 때만, 클래스와 먼 것부터 내린다.
     const budget = BUDGET[cls].std + weaknesses.length - 1 - (npRank === 'EX' ? EX_NP_COST : 0);
     const spent = () => STAT_IDS.reduce((sum, k) => sum + statCost(stats[k]), 0), over = spent() > budget;
     while (spent() > budget) {
-        const left = STAT_IDS.map((k, i) => [k, stats[k] - base[i]]);
-        const [k, up] = left.filter(([k, up]) => stats[k] < 6 && stats[k] > 1 && up > -2)
+        const left = STAT_IDS.map((k, i) => [k, stats[k] - base[i]]).filter(([k])=>!fixed.stats?.[k]);
+        const candidate = left.filter(([k, up]) => stats[k] < 6 && stats[k] > 1 && up > -2)
             .sort((a, b) => b[1] - a[1] || stats[a[0]] - stats[b[0]])[0] ?? left.filter(([k]) => stats[k] === 6).sort((a, b) => b[1] - a[1])[0];
+        if (!candidate) return null;
+        const [k, up]=candidate;
         stats[k] = stats[k] === 6 ? Math.min(5, 6 - up + 2) : stats[k] - 1;
     }
     const changed = STATS.flatMap(([k, label]) => change(label, raw.stats?.[k], letter(stats[k])));
@@ -163,7 +166,7 @@ function fitServant(raw, allowed = REGULAR) {
     notes.push(...change('보구 랭크', np.rank, npRank));
     if (!line(np.name, 80)) return null;
     const skills = (Array.isArray(raw.skills) ? raw.skills : [])
-        .map(s => ({ ...s, name: line(s?.name, 80) })).filter(s => s.name).slice(0, MAX_SKILLS + 1);
+        .map(s => ({ name: line(s?.name, 80), rank:s.rank, effect:s.effect })).filter(s => s.name).slice(0, MAX_SKILLS + 1);
     if (skills.length > MAX_SKILLS) { skills.length = MAX_SKILLS; notes.push('스킬은 3개까지만 남김'); }
     skills.forEach(({ name, rank: from, effect }, i) => {
         const to = rank(from, 3);
@@ -207,7 +210,7 @@ function validateAnswer(raw,type,who,allowed,partner,mode) {
         if (!grade(raw.circuits)) return issue('circuits · E~A 또는 EX',raw.circuits,'rank');
         raw.circuits=grade(raw.circuits);
         if (!filled(raw.specialty)) return issue('specialty · 구체적인 특기 문자열',raw.specialty);
-        if (raw.wish!=null && !safe(raw.wish)) return issue('wish · 문자열',raw.wish);
+        if ((partner || raw.wish!=null) && !safe(raw.wish)) return issue('wish · 문자열',raw.wish);
     } else {
         const cls=allowed.find(k=>[code(k),code(ko(k))].includes(code(raw.cls)));
         if (!cls) return issue('cls · '+allowed.join(', '),raw.cls,'cls');
@@ -249,7 +252,7 @@ function validateAnswer(raw,type,who,allowed,partner,mode) {
         if (background && !filled(raw.background)) return issue('background · 각색한 배경 문자열',raw.background);
     }
     const review=assessment(raw,mode);
-    const draft=type==='master'?fitMaster(raw):fitServant(raw,allowed);
+    const draft=type==='master'?fitMaster(raw):fitServant(raw,allowed,partner?.data?.reference);
     if (!draft || (type==='servant' && !validateServantPersona(draft.persona).ok)) return {source:'invalid',field:'능력치 예산·클래스 제한'};
     draft.people=[...new Set(list(raw.people).map(x=>line(x?.name ?? x,80)).filter(Boolean))].slice(0,6);
     return {...draft,assessment:review,style:raw.story?.style,
@@ -346,11 +349,11 @@ function draftPrompt(type, source, who, rng, partner, mode, allowed) {
         shape[1].replace(story, '"story":{},"identity":{}'),
         ...rules,
         ...shape.slice(2),
-        'source는 선택한 인물의 원전, reference는 전쟁용 참고값이다. 직접 지정한 클래스와 수치를 허용 범위에서 존중한다. background는 배경 참고 전용이다. 그 안의 인물·조직·사건을 본인의 능력이나 이력으로 옮기지 않는다.',
+        'source는 선택한 인물의 원전, reference는 전쟁용 참고값이다. 직접 지정한 클래스와 수치를 허용 범위에서 존중한다. reference.skills가 있으면 같은 배열 위치에 지정값을 유지하고 빈 칸을 완성한다. background는 배경 참고 전용이다. 그 안의 인물·조직·사건을 본인의 능력이나 이력으로 옮기지 않는다.',
         'keep이 참이면 relationship의 확정된 역사·호칭·거리감을 유지하고, 거짓이면 초면이다. 다른 자료에서 이전 관계를 복원하지 않는다.',
         '이름은 '+JSON.stringify(who)+' 그대로. 성별·동의·기존 친분을 추정하거나 다른 인물의 특징을 합치지 않는다. 상대별 말투를 존중하며 충성·지휘·고풍스러운 말투를 강요하지 않는다. 플레이어와의 사적 관계는 story에서 제외한다.',
         mode==='au' ? 'identity는 전쟁에서 사용할 각색본이다. source의 모든 비어 있지 않은 키를 같은 이름으로 반환하고 각 값은 설정을 충분히 보존한 문자열로 쓴다. 원본과 함께 전달되지 않는다. relationship과 background가 있으면 각각 최상위 문자열로 같은 세계에 맞게 다시 쓴다. master는 story.family에 각색한 가문·출신을 쓴다.' :
-            '원전은 별도로 보존하므로 identity는 빈 객체로 반환한다. 가문과 과거는 작성하지 않는다. 일반인을 생전부터 전문가로 만들지 않는다.',
+            '원전은 별도로 보존하므로 identity는 빈 객체로 반환한다. master의 story.family는 명시된 가문·출신만 쓰고 근거가 없으면 비운다. 과거를 지어내지 않는다. 일반인을 생전부터 전문가로 만들지 않는다.',
         'story의 relic은 소환 촉매, style은 전투 방식·예장, master는 magecraft 마술 계통, reason 참전 이유·소속, servant는 npDesc 보구 효과, chant 해방 대사, wish 소원.',
         '마술과 마법을 구별한다. 통상의 이능은 마술이며 원작 고유 표현은 존중하되 5대 마법을 새로 부여하지 않는다.',
         '인물 자료와 전쟁용 참고값 ' + source,
@@ -358,6 +361,7 @@ function draftPrompt(type, source, who, rng, partner, mode, allowed) {
     return [
         'You fill in a character sheet for a Holy Grail War role-play. The user does not know the Fate series.',
         ...shape, ...rules,
+        ...(type==='servant' && classes.length===1 ? ['지정한 클래스 '+classes[0]+'로만 현계한다. 원전의 특징을 이 클래스에 맞게 재해석한다.'] : []),
         'story is narrative color. Skip irrelevant fields. For other keys write one or two short sentences (under 100 Korean characters; family and past may take three): ' + STORY[type].map(([k, , , about]) => `${k} = ${about}`).join('; ') + '.',
         'Write every free-text value in Korean, the way a Korean writer would put it in a character profile: short, plain, specific sentences. No translated-sounding phrasing, no abstract filler, and no gendered pronouns (그, 그녀) unless the source states the gender. Keep the listed codes and keywords exactly as given.',
         'Fate terms: what mages do is 마술, a mage is 마술사, a school is 마술 계통. 마법 is only a true miracle that no 마술 or technology of the age could ever achieve, and the whole TYPE-MOON world has five: the first (details unknown), the second (operating parallel worlds), the third (materializing the soul), the fourth (unknown), the fifth (마법·청). Only their few users are 마법사. Fire, healing, flight, curses, barriers, familiars, short time tricks, 고유결계 and even the spells of the Age of Gods are all 마술, however powerful. Use 마법 only when the source clearly gives the character a miracle of that kind, or says that it is 마법 and not 마술; never invent it. If the source has a 마법 of its own, describe it in the source\'s words and do not relabel it as one of the five. A casual "마법사" or "마법" in the source means 마술사 or 마술. 서번트 = the summoned 영령 (heroic spirit); 영주 = the three command marks on a Master; 보구 = a Servant\'s noble phantasm, never a Master\'s tool; 예장 = a mage\'s tool or weapon; 마술 회로 = equivalent magical supply capacity; 마술각인 = the crest of 마술 handed down in a family.',
@@ -382,7 +386,7 @@ export async function draftPersona(type, concept, generate, options={}) {
     const {who='',rng=Math.random,partner,mode='preserve',allowed=partner?.classes ?? REGULAR}=options;
     const prompt=draftPrompt(type,concept,who,rng,partner,mode,allowed);
     return requestDraft(prompt,generate,raw=>{
-        if (!partner && !/마법|魔法|magic|평행\s*세계|영혼.{0,4}물질화/i.test(concept))
+        if (!partner && mode==='create' && !who && !/마법|魔法|magic|평행\s*세계|영혼.{0,4}물질화/i.test(concept))
             raw=JSON.parse(JSON.stringify(raw).replaceAll('마법으로','마술로').replaceAll('마법','마술'));
         return validateAnswer(raw,type,who,allowed,partner,mode);
     },

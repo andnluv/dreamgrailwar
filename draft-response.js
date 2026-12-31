@@ -41,6 +41,7 @@ function requestError(err) {
 // JSON 문자열에 들어 있는 괄호와 이스케이프를 고려해 첫 객체만 분리한다.
 export function responseObject(body) {
     const start=body.indexOf('{');
+    if (start>=0 && /\[\s*$/.test(body.slice(0,start))) return {source:'json'};
     if (start<0) return {source:/^.{0,50}(?:cannot comply|can't help|refuse|거절|도와드릴 수 없)/i.test(body)?'rejected':'json'};
     let depth=0, quoted=false;
     for (let i=start;i<body.length;i++) {
@@ -50,6 +51,7 @@ export function responseObject(body) {
         if (quoted) continue;
         if (ch==='{') depth++;
         if (ch==='}' && --depth===0) {
+            if (/^\s*,?\s*\{/.test(body.slice(i+1))) return {source:'json'};
             try { return {raw:JSON.parse(body.slice(start,i+1))}; }
             catch { return {source:'json'}; }
         }
@@ -62,7 +64,7 @@ export async function requestDraft(prompt,generate,validate,{room,wait,model='�
     const done=r=>({...r,diagnostic:{...d}});
     if (!generate) return done({source:'off'});
     let retry='', fixed=false, cap=Infinity;
-    for (const length of [8192,4096,2048]) {
+    for (let length=8192; d.count<3;) {
         const message=prompt+retry;
         d.stage='입력 길이 확인';
         let left;
@@ -86,7 +88,7 @@ export async function requestDraft(prompt,generate,validate,{room,wait,model='�
         if (current && !current()) return done({source:'changed'});
         const source=failure || (!answer.body && answer.source);
         d.stage=source==='empty' || source==='truncated'?'응답 수신':'요청';
-        if (source==='length' && length>2048 && d.limit>2048) { cap=d.limit-1; continue; }
+        if (source==='length' && length>2048 && d.limit>2048) { cap=d.limit-1; length/=2; continue; }
         let result={source};
         if (!source) {
             d.stage='JSON 파싱';
@@ -94,13 +96,13 @@ export async function requestDraft(prompt,generate,validate,{room,wait,model='�
             if (result.raw) {
                 d.stage='항목 검증';
                 try { result=validate(result.raw); }
-                catch { return done({source:'invalid'}); }
+                catch { return done({source:'invalid',field:'검증 처리 중 예외가 발생했습니다.'}); }
                 if (result.persona) { d.stage='검증 완료'; return done(result); }
             }
         }
-        if (fixed || length===2048 || !['empty','json','missing','rank','cls','invalid'].includes(result.source)) return done(result);
+        if (fixed || d.count===3 || !['empty','truncated','json','missing','rank','cls','invalid'].includes(result.source)) return done(result);
         fixed=true;
-        retry='\n이전 응답 오류 · '+diagnostic(result)+' 위 형식에 맞춰 누락 없이 JSON 객체 하나를 다시 출력한다.';
+        retry='\n이전 응답 오류 · '+diagnostic(result)+' 설명을 줄이고 위 형식에 맞춰 누락 없이 간결한 JSON 객체 하나를 다시 출력한다.';
     }
     return done({source:'length'});
 }

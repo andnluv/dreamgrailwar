@@ -106,7 +106,7 @@ test('대소문자와 동등한 코드, 앞뒤 설명 및 코드 블록, 누락�
 for(const [code,value,count] of [
     ['auth',Error('401 secret'),1],['network',Error('Failed to fetch secret'),1],['stopped',Error('Cancelled by stop event'),1],
     ['timeout',Error('timeout'),1],['long',Error('context too long'),1],['rejected',Error('429'),1],
-    ['truncated','{"name":"unfinished',1],['json','{bad}',2],['empty','',2],
+    ['truncated','{"name":"unfinished',2],['json','{bad}',2],['empty','',2],
     ['cls',JSON.stringify({...answer(),cls:'not-a-class'}),2],['missing',JSON.stringify({...answer(),stats:{}}),2],
     ['rank',JSON.stringify({...answer(),stats:{str:'S'}}),2],['invalid',JSON.stringify({...answer(),align:['A','B']}),2],
 ]) test('진단 · '+code,async()=>{
